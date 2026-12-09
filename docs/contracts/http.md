@@ -1,0 +1,98 @@
+# HTTP and WebSocket API, v1
+
+Served by `ventvigil serve`. In the bundled deployment the browser reaches it
+through nginx on the same origin, under `/api/`. Request bodies are JSON, at
+most 16 KiB, and unknown fields are rejected. Every response carries
+`Cache-Control: no-store`, `X-Content-Type-Options: nosniff` and
+`Referrer-Policy: no-referrer`.
+
+## Errors
+
+Every error is `{"error": "<message>"}` with one of these statuses:
+
+| Status | When                                                    |
+| ------ | ------------------------------------------------------- |
+| 400    | Malformed JSON, invalid device id, room, range or owner |
+| 401    | Missing, wrong, expired or signed-out token             |
+| 404    | Unknown room or device                                  |
+| 409    | The room or device already exists                       |
+| 429    | Too many failed sign-ins; `Retry-After: 900`            |
+| 500    | Anything else; details go to the log, not the client    |
+
+## Authentication
+
+`POST /api/v1/sessions` with `{"email", "password"}` returns `201`:
+
+```json
+{ "token": "<id>.<secret>", "expires_at": "2026-12-16T10:00:00Z" }
+```
+
+Send it as `Authorization: Bearer <token>`. Tokens last 7 days. The server
+stores only a SHA-256 of the secret and compares it in constant time. After 5
+failed attempts in 15 minutes, by email or by client address, sign-in returns
+`429`. `DELETE /api/v1/sessions` signs the token out (`204`).
+
+## Endpoints
+
+All of these need a token.
+
+| Method and path                               | Body             | Success                                                     |
+| --------------------------------------------- | ---------------- | ----------------------------------------------------------- |
+| `GET /api/v1/overview`                        |                  | `200` rooms, devices with their latest reading, open alerts |
+| `GET /api/v1/devices/{id}/readings?from=&to=` |                  | `200 {"readings": [...]}`, oldest first, at most 48 h       |
+| `POST /api/v1/rooms`                          | `{"id", "name"}` | `201 {"id", "name"}`                                        |
+| `POST /api/v1/devices`                        | `{"id", "room"}` | `201 {"id", "room", "state"}`                               |
+
+`from` and `to` are RFC 3339 timestamps. A device id matches `vv-` and 12
+lowercase hex digits.
+
+A reading:
+
+```json
+{
+  "device": "vv-000000000001",
+  "seq": 1765274400,
+  "measured_at": "2026-12-09T10:00:00Z",
+  "warming_up": false,
+  "values": {
+    "co2": { "value": 1250, "level": "poor", "label": "poor" },
+    "pm25": { "value": 6, "level": "good", "label": "good" },
+    "temperature": { "value": 21.4, "level": "good", "label": "comfortable" },
+    "humidity": { "value": 46, "level": "good", "label": "comfortable" }
+  }
+}
+```
+
+`level` is one of `good`, `fair`, `poor`, `bad`; `label` is a short reading
+such as `moderate` or `too dry`. The server computes both, so every client
+shows the same bands.
+
+An alert: `{"id", "device", "metric", "value", "opened_at", "cleared_at"}`,
+where `cleared_at` is `null` while the alert is open. `metric` is `co2`,
+`pm25` or `offline`.
+
+## Live events
+
+`GET /api/v1/events` upgrades to a WebSocket. Browsers cannot set headers on a
+WebSocket, so the client offers two subprotocols: `ventvigil.v1` and
+`bearer.<token>`. The token never appears in a URL or an access log. The server
+answers with `ventvigil.v1` and then sends one JSON message per event:
+
+| `type`          | Payload   |
+| --------------- | --------- |
+| `reading`       | `reading` |
+| `alert.opened`  | `alert`   |
+| `alert.cleared` | `alert`   |
+
+The server pings every 30 seconds. A client that falls behind is closed with
+status 1013 (try again later) and should reconnect and reload the overview.
+
+## Operations
+
+These are not under `/api/` and are not exposed by nginx.
+
+| Path           | Purpose                             |
+| -------------- | ----------------------------------- |
+| `GET /healthz` | Process is up                       |
+| `GET /readyz`  | Postgres and the MQTT broker answer |
+| `GET /metrics` | Prometheus metrics                  |
