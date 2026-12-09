@@ -1,0 +1,44 @@
+/* VentVigil design tokens: a ventilation engineer's drawing (ADR 10).
+   Every text colour below meets WCAG AA (4.5:1) on --paper. */
+:root {
+  --paper: #f4f1e8;
+  --paper-raised: #fbf9f3;
+  --grid: #e7e1d1;
+  --ink: #23272b;
+  --ink-2: #4f545b;
+  --rule: #a9a597;
+
+  --fair: #7a5600;
+  --poor: #a33d00;
+  --bad: #a3121e;
+  --focus: #1d4ed8;
+  --live: #2f6b3a;
+
+  --font-annot: "IBM Plex Sans Condensed", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.75rem;
+  --text-display: 3.5rem;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+
+  --hairline: 1px solid var(--rule);
+  --line: 1.5px solid var(--ink);
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --duration: 160ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration: 0ms;
+  }
+}
