@@ -72,7 +72,7 @@ func run(ctx context.Context, log *slog.Logger, api, broker string, n int, inter
 		return err
 	}
 	cm, err := autopaho.NewConnection(ctx, autopaho.ClientConfig{
-		ServerUrls: []*url.URL{u}, KeepAlive: 30, ConnectRetryDelay: 2 * time.Second,
+		ServerUrls: []*url.URL{u}, KeepAlive: 30, ReconnectBackoff: autopaho.NewConstantBackoff(2 * time.Second),
 		ClientConfig: paho.ClientConfig{ClientID: "ventvigil-devsim"},
 	})
 	if err != nil {

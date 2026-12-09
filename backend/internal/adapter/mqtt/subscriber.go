@@ -84,7 +84,7 @@ func (s *Subscriber) Run(ctx context.Context, cfg Config) error {
 		// A persistent session lets the broker queue QoS 1 readings while we restart.
 		CleanStartOnInitialConnection: false,
 		SessionExpiryInterval:         3600,
-		ConnectRetryDelay:             2 * time.Second,
+		ReconnectBackoff:              autopaho.NewConstantBackoff(2 * time.Second),
 		OnConnectionUp: func(cm *autopaho.ConnectionManager, _ *paho.Connack) {
 			s.log.Info("mqtt connected", "url", u.Redacted())
 			go func() {
