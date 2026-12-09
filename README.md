@@ -12,6 +12,8 @@ Rooms outside their limits are hatched on the plan, more densely the worse
 they get, with a text label and a symbol for each state, so the dashboard
 never relies on colour alone.
 
+![The dashboard: a floor plan with one room poor, one bad, one fair, two good and one without signal, the alert list, and the selected room's readings](docs/screenshot.png)
+
 ## Status
 
 | Part                                                      | State                                                                                                            |
