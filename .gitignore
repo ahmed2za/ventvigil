@@ -1,0 +1,31 @@
+# Secrets and local config
+.env
+*.pem
+*.key
+google-services.json
+firebase-service-account*.json
+
+# Go
+/backend/bin/
+coverage.out
+
+# Node
+node_modules/
+dist/
+coverage/
+
+# Android
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+
+# Firmware
+/firmware/build/
+/firmware/sdkconfig.old
+/firmware/managed_components/
+
+# OS
+.DS_Store
+Thumbs.db
