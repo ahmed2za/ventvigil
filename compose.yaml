@@ -1,0 +1,78 @@
+name: ventvigil
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: ventvigil
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ventvigil
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ventvigil -d ventvigil"]
+      interval: 5s
+      retries: 10
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    volumes:
+      - ./deploy/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mqttdata:/mosquitto/data
+    healthcheck:
+      test: ["CMD", "mosquitto_sub", "-t", "$$SYS/broker/uptime", "-C", "1", "-W", "3"]
+      interval: 5s
+      retries: 10
+
+  migrate:
+    build: ./backend
+    command: ["migrate"]
+    healthcheck:
+      disable: true
+    environment: &backend-env
+      VENTVIGIL_DATABASE_URL: postgres://ventvigil:${POSTGRES_PASSWORD}@postgres:5432/ventvigil
+      VENTVIGIL_MQTT_URL: mqtt://mosquitto:1883
+      VENTVIGIL_OWNER_EMAIL: ${VENTVIGIL_OWNER_EMAIL:?set VENTVIGIL_OWNER_EMAIL in .env}
+      VENTVIGIL_OWNER_PASSWORD: ${VENTVIGIL_OWNER_PASSWORD:?set VENTVIGIL_OWNER_PASSWORD in .env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  backend:
+    build: ./backend
+    environment:
+      <<: *backend-env
+      # Only nginx (web) sets X-Forwarded-For.
+      VENTVIGIL_TRUST_PROXY: "true"
+    # Loopback only, for the Vite dev server and /metrics; browsers use web.
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      mosquitto:
+        condition: service_healthy
+
+  web:
+    build: ./web
+    ports:
+      - "127.0.0.1:8000:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  devsim:
+    build: ./backend
+    healthcheck:
+      disable: true
+    entrypoint: ["devsim", "-api", "http://backend:8080", "-mqtt", "mqtt://mosquitto:1883", "-devices", "6", "-interval", "5s"]
+    environment:
+      VENTVIGIL_OWNER_EMAIL: ${VENTVIGIL_OWNER_EMAIL}
+      VENTVIGIL_OWNER_PASSWORD: ${VENTVIGIL_OWNER_PASSWORD}
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  mqttdata:
