@@ -4,7 +4,7 @@ This is a personal portfolio project, but issues and suggestions are welcome.
 
 ## Setup
 
-Requirements: Go 1.27, Node 24, Docker with Compose.
+Requirements: Go 1.27, Node 26, Docker with Compose.
 
 ```sh
 cp .env.example .env    # then change every value
