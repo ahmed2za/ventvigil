@@ -32,7 +32,7 @@ jobs:
       VENTVIGIL_TEST_DATABASE_URL: postgres://ventvigil:ci-only@127.0.0.1:5432/ventvigil_test
       VENTVIGIL_TEST_MQTT_URL: mqtt://127.0.0.1:1883
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-go@v6
         with:
           go-version-file: backend/go.mod
@@ -68,7 +68,7 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v5
         with:
           node-version-file: web/.nvmrc
@@ -85,7 +85,7 @@ jobs:
     needs: [backend, web]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Write throwaway secrets
         run: |
           {
