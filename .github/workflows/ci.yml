@@ -1,0 +1,111 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: ventvigil
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: ventvigil_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ventvigil" --health-interval 5s --health-retries 10
+    env:
+      VENTVIGIL_TEST_DATABASE_URL: postgres://ventvigil:ci-only@127.0.0.1:5432/ventvigil_test
+      VENTVIGIL_TEST_MQTT_URL: mqtt://127.0.0.1:1883
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      # A service container cannot mount the broker config, so start it here.
+      - name: Start MQTT broker
+        run: >-
+          docker run -d --name mosquitto -p 1883:1883
+          -v "$GITHUB_WORKSPACE/deploy/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro"
+          eclipse-mosquitto:2
+      - name: Format
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - name: Vet
+        run: go vet ./...
+      - name: Staticcheck
+        run: go run honnef.co/go/tools/cmd/staticcheck@2025.1.1 ./...
+      - name: Vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
+      # -p 1: the Postgres tests share one database and reset its schema.
+      # -coverpkg: count code under internal/ hit by any package's tests;
+      # cmd/ is start-up wiring, exercised by the smoke job.
+      - name: Test
+        run: go test -race -p 1 -coverpkg=./internal/... -coverprofile=coverage.out ./...
+      - name: Coverage gate (90%)
+        run: |
+          total=$(go tool cover -func=coverage.out | awk '/^total:/ {print substr($3, 1, length($3)-1)}')
+          echo "Total coverage: ${total}%"
+          awk -v t="$total" 'BEGIN { exit (t < 90) }'
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run coverage
+      - run: npm run build
+      - run: npm audit --omit=dev --audit-level=high
+
+  smoke:
+    needs: [backend, web]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Write throwaway secrets
+        run: |
+          {
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)"
+            echo "VENTVIGIL_OWNER_EMAIL=owner@ventvigil.test"
+            echo "VENTVIGIL_OWNER_PASSWORD=$(openssl rand -hex 16)"
+          } > .env
+      - name: Start the stack
+        run: docker compose up -d --build --wait --wait-timeout 180 postgres mosquitto backend web
+      - name: Sign in through nginx and read the overview
+        run: |
+          set -a; . ./.env; set +a
+          token=$(curl -fsS -X POST http://127.0.0.1:8000/api/v1/sessions \
+            -H 'content-type: application/json' \
+            -d "{\"email\":\"$VENTVIGIL_OWNER_EMAIL\",\"password\":\"$VENTVIGIL_OWNER_PASSWORD\"}" | jq -r .token)
+          curl -fsS http://127.0.0.1:8000/api/v1/overview -H "Authorization: Bearer $token" | jq -e '.rooms | type == "array"'
+          curl -fsSI http://127.0.0.1:8000/ | grep -i "content-security-policy"
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Stop
+        if: always()
+        run: docker compose down -v
