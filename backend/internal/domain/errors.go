@@ -1,0 +1,18 @@
+package domain
+
+import "errors"
+
+var (
+	ErrInvalidDeviceID  = errors.New("invalid device id")
+	ErrInvalidReading   = errors.New("invalid reading")
+	ErrInvalidThreshold = errors.New("invalid threshold")
+	ErrInvalidRoom      = errors.New("invalid room")
+	ErrInvalidOwner     = errors.New("invalid owner")
+	ErrUnknownDevice    = errors.New("unknown device")
+	ErrDeviceRevoked    = errors.New("device revoked")
+	ErrNotFound         = errors.New("not found")
+	ErrConflict         = errors.New("already exists")
+	ErrUnauthorized     = errors.New("unauthorized")
+	ErrRateLimited      = errors.New("too many attempts")
+	ErrInvalidRange     = errors.New("invalid time range")
+)
