@@ -28,7 +28,7 @@ opens without a connection.
 | Web dashboard (React, TypeScript)                                   | Working, tested                                                  |
 | Device simulator (stands in for the hardware)                       | Working                                                          |
 | Docker Compose deployment                                           | Working                                                          |
-| Device certificates and mutual TLS                                  | Working, tested; revocation planned                              |
+| Device certificates and mutual TLS                                  | Working, tested                                                  |
 | Android app (Kotlin, Compose): live rooms and alerts, works offline | Working, tested                                                  |
 | Push alerts on the phone                                            | Working, tested                                                  |
 | ESP32 firmware                                                      | Planned                                                          |
@@ -68,7 +68,8 @@ Some details:
 - Alerts survive restarts: open alerts and tracker state are restored at start-up.
 - Every device has its own certificate. The broker refuses clients without one
   and lets a device publish only its own readings
-  ([ADR 0003](docs/adr/0003-device-identity-mtls.md)).
+  ([ADR 0003](docs/adr/0003-device-identity-mtls.md)). A stolen device can be
+  revoked without touching the others.
 - Migrations are embedded SQL with up and down steps, run by a one-shot
   `migrate` container before the backend starts.
 - `/metrics` exposes readings by outcome, alerts, HTTP latency and live

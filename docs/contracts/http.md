@@ -44,6 +44,7 @@ All of these need a token, except the one that trades a code for a certificate.
 | `POST /api/v1/rooms`                          | `{"id", "name"}`  | `201 {"id", "name"}`                                        |
 | `POST /api/v1/devices`                        | `{"id", "room"}`  | `201 {"id", "room", "state"}`                               |
 | `POST /api/v1/devices/{id}/enrolment`         |                   | `201 {"code", "expires_at"}`                                |
+| `POST /api/v1/devices/{id}/revoke`            |                   | `204`                                                       |
 | `POST /api/v1/devices/{id}/certificate`       | `{"code", "csr"}` | `201 {"certificate", "ca"}`                                 |
 
 `from` and `to` are RFC 3339 timestamps. A device id matches `vv-` and 12
@@ -54,6 +55,10 @@ minutes. The device makes an ECDSA P-256 key, keeps it, and sends the code with
 a PEM signing request. The answer holds its certificate chain, valid for a year,
 and the CA to trust the broker by. The subject is always the device id, whatever
 the request asks for.
+
+Revoking a device is final. The broker drops it within seconds, its open alerts
+clear, and it leaves the overview; its history stays. Repeating the call is safe,
+and a `500` means the broker may not know yet, so send it again.
 
 A push token is the address Firebase gives the phone, at most 1024 bytes. Each
 session holds one, and signing out removes it.

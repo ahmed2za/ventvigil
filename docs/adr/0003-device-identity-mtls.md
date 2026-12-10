@@ -22,7 +22,9 @@ piece of hardware. Devices need individual, revocable identities.
   the MQTT identity, and an ACL lets each device publish to
   `devices/<id>/readings` and nothing else. The broker also uses that name as
   the client ID, so a device cannot take over another's session.
-- Revocation is published as a CRL that the broker loads (not built yet).
+- Revocation is published as a CRL that the broker loads. The backend records
+  the serial of every certificate it signs and writes the list to a volume that
+  the broker reads.
 
 ## Alternatives considered
 
@@ -36,8 +38,10 @@ piece of hardware. Devices need individual, revocable identities.
 ## Consequences
 
 - A stolen device can be cut off without touching any other device.
-- The broker must reload its CRL after a revocation; until then a revoked device
-  with a live connection stays connected. This window is documented in
-  `SECURITY.md` and the backend also disconnects it through the broker.
+- Mosquitto checks the CRL only when a client connects, so a reload would leave a
+  revoked device online. The broker restarts instead, about two seconds after the
+  list changes. Every device reconnects, which is fine for something this rare.
+- The list is signed by the current issuing key. Replacing that key, once every
+  four years, means enrolling every device again.
 - Certificate expiry and renewal must be handled; v1 issues one-year certificates
   and renewal is listed as a known limit.

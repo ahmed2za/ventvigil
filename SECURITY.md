@@ -18,6 +18,8 @@ reply within a week.
 - A device makes its private key itself and sends only a signing request. The
   one-time code that allows it expires after 15 minutes, and only its SHA-256 is
   stored.
+- The owner can revoke a device. The broker then refuses its certificate and the
+  backend refuses its readings, for good.
 - The root key is mounted only by the container that makes the certificates. The
   backend holds an issuing key, which cannot sign further authorities.
 - SQL goes through parameterised queries only. Request bodies are size-limited
@@ -34,9 +36,11 @@ reply within a week.
 
 These are deliberate for the current stage and tracked in the ADRs:
 
-- **A device cannot be revoked yet.** Its certificate works until it expires,
-  after a year, and there is no renewal besides enrolling again. Revocation is
-  the next step of ADR 0003.
+- **A revoked device stays connected for about two seconds**, until the broker
+  restarts with the new list. The backend already ignores its readings by then.
+- **Certificates issued before revocation existed** are not on record, so the
+  broker cannot refuse them. The backend still ignores their readings.
+- **Device certificates last a year** and are renewed only by enrolling again.
 - **The backend port is published on loopback** (`127.0.0.1:8080`) for the Vite
   dev server and for `/metrics`. Anyone on the same machine can reach it and
   set `X-Forwarded-For`. Remove that mapping in any shared deployment.
