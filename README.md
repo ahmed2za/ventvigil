@@ -31,18 +31,20 @@ opens without a connection.
 | Device certificates and mutual TLS                                  | Working, tested                                                  |
 | Android app (Kotlin, Compose): live rooms and alerts, works offline | Working, tested                                                  |
 | Push alerts on the phone                                            | Working, tested                                                  |
-| ESP32 firmware                                                      | Planned                                                          |
+| ESP32 firmware ([details](firmware/README.md))                      | Working in QEMU, not tried on a board                            |
 | BLE pairing in the app                                              | Planned ([ADR 0008](docs/adr/0008-android-architecture.md))      |
 | Signed OTA updates with staged rollout                              | Planned ([ADR 0005](docs/adr/0005-signed-ota-staged-rollout.md)) |
 
-The project is built simulation-first ([ADR 0007](docs/adr/0007-simulation-first.md)):
-the simulator speaks the same MQTT contract a real device will.
+The project is built simulation-first ([ADR 0007](docs/adr/0007-simulation-first.md)).
+The simulator stands in for a houseful of sensors, and the firmware runs in QEMU
+against the real backend.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  sim[Device simulator] -- MQTT 5 over mutual TLS --> mq[(Mosquitto)]
+  sim[Device simulator] -- MQTT over mutual TLS --> mq[(Mosquitto)]
+  fw[ESP32 firmware] -- MQTT over mutual TLS --> mq
   mq --> be[Go backend]
   be --> pg[(PostgreSQL)]
   be -- REST + WebSocket --> ng[nginx]
@@ -143,11 +145,12 @@ repository and delete it once it is in `.env`.
 
 ## Tests
 
-|         | Command                                                           | Coverage                    |
-| ------- | ----------------------------------------------------------------- | --------------------------- |
-| Backend | `cd backend && go test -race -p 1 -coverpkg=./internal/... ./...` | 92% (CI gate: 90%)          |
-| Web     | `cd web && npm run coverage`                                      | 98% on logic (CI gate: 90%) |
-| Android | `cd android && ./gradlew testDebugUnitTest koverVerifyDebug`      | 99% on logic (CI gate: 90%) |
+|          | Command                                                           | Coverage                     |
+| -------- | ----------------------------------------------------------------- | ---------------------------- |
+| Backend  | `cd backend && go test -race -p 1 -coverpkg=./internal/... ./...` | 92% (CI gate: 90%)           |
+| Web      | `cd web && npm run coverage`                                      | 98% on logic (CI gate: 90%)  |
+| Android  | `cd android && ./gradlew testDebugUnitTest koverVerifyDebug`      | 99% on logic (CI gate: 90%)  |
+| Firmware | `ctest`, see [firmware/README.md](firmware/README.md)             | 100% on logic (CI gate: 90%) |
 
 The Android logic is tested on the JVM, against a fake server; the screens and
 the Room cache have tests that run on a device.
@@ -166,6 +169,9 @@ backend/          Go service and device simulator
     app/          configuration and wiring
 web/              React dashboard, nginx config
 android/          Kotlin app
+firmware/         ESP32 program, C++
+  components/core/  logic that also builds on a computer
+  main/           network, sensors, certificates
 deploy/           broker configuration
 docs/
   adr/            architecture decisions

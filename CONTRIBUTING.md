@@ -46,6 +46,15 @@ Android (from `android/`):
 CI builds the device tests but does not run them, so run them yourself after
 touching a screen or the cache.
 
+Firmware (from `firmware/`):
+
+```sh
+cmake -S test -B build/test && cmake --build build/test && ctest --test-dir build/test
+```
+
+CI also checks the format with clang-format 21, builds the image and runs it in
+QEMU. `docker compose up qemu` does that last part on your machine.
+
 Coverage below 90% fails CI. Every behaviour change comes with a test.
 
 ## Conventions

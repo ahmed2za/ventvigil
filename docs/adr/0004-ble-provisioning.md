@@ -31,6 +31,6 @@ credentials to a nearby attacker.
 
 ## Consequences
 
-- Wokwi does not simulate BLE, so this flow is proven by protocol tests on both
+- QEMU does not simulate BLE, so this flow is proven by protocol tests on both
   ends and runs end to end only on real hardware. Stated in the README.
 - The label code must be random per device; a fixed code would defeat it.

@@ -36,7 +36,7 @@ Wi-Fi MAC, for example `vv-a1b2c3d4e5f6`.
 
 | Field | Type | Rule |
 |-------|------|------|
-| `seq` | integer | Starts at 1, increases by one per reading, persisted across reboots. |
+| `seq` | integer | At least 1, and rises with every reading, also across reboots. Gaps are fine: devices start from the Unix time in seconds. |
 | `measured_at_ms` | integer | Unix time in milliseconds, after SNTP sync. At most 60 s ahead of the server. |
 | `co2_ppm` | number | 0 to 40,000 |
 | `pm25_ugm3` | number | 0 to 1,000 |

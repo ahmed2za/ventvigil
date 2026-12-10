@@ -40,6 +40,9 @@ These are deliberate for the current stage and tracked in the ADRs:
   restarts with the new list. The backend already ignores its readings by then.
 - **Certificates issued before revocation existed** are not on record, so the
   broker cannot refuse them. The backend still ignores their readings.
+- **The device keeps its private key and the Wi-Fi password in plain flash.** Someone
+  who holds the board can read them, so revoke a lost one. Production hardware would
+  turn on flash encryption and secure boot.
 - **Device certificates last a year** and are renewed only by enrolling again.
 - **The backend port is published on loopback** (`127.0.0.1:8080`) for the Vite
   dev server and for `/metrics`. Anyone on the same machine can reach it and
