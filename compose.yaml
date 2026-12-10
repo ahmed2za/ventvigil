@@ -105,7 +105,31 @@ services:
       backend:
         condition: service_healthy
 
+  # The real firmware on a simulated board: docker compose up qemu
+  qemu:
+    profiles: [firmware]
+    image: espressif/idf:v6.1.1
+    working_dir: /firmware
+    command:
+      - bash
+      - -c
+      - >-
+        rm -f /build/sdkconfig &&
+        idf.py -B /build -D SDKCONFIG=/build/sdkconfig
+        -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.qemu" build &&
+        exec python tools/qemu.py /build
+    volumes:
+      - ./firmware:/firmware
+      - firmware-build:/build
+    environment:
+      VENTVIGIL_OWNER_EMAIL: ${VENTVIGIL_OWNER_EMAIL}
+      VENTVIGIL_OWNER_PASSWORD: ${VENTVIGIL_OWNER_PASSWORD}
+    depends_on:
+      backend:
+        condition: service_healthy
+
 volumes:
+  firmware-build:
   pgdata:
   mqttdata:
   pki-root:

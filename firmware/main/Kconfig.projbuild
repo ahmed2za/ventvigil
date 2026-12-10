@@ -1,0 +1,27 @@
+menu "VentVigil"
+
+    config VENTVIGIL_QEMU
+        bool "Build for the QEMU simulator"
+        select ETH_USE_OPENETH
+        help
+            QEMU has no Wi-Fi and no sensors. Use its Ethernet port and make
+            the readings up.
+
+    config VENTVIGIL_INTERVAL_S
+        int "Seconds between readings"
+        range 5 600
+        default 30
+
+    config VENTVIGIL_I2C_SDA
+        int "SCD41 SDA pin"
+        default 21
+
+    config VENTVIGIL_I2C_SCL
+        int "SCD41 SCL pin"
+        default 22
+
+    config VENTVIGIL_PMS_RX
+        int "Pin wired to the PMS5003's TX"
+        default 16
+
+endmenu

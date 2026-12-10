@@ -99,3 +99,13 @@ func TestOnMessageOutcomes(t *testing.T) {
 		}
 	}
 }
+
+// The text firmware/test/core_test.cpp expects the device to send.
+func TestDecodeFirmwareMessage(t *testing.T) {
+	r, err := Decode(dev, []byte(`{"seq":7,"measured_at_ms":1796731200000,"co2_ppm":812,"pm25_ugm3":4.5,"temperature_c":21.30,`+
+		`"humidity_pct":44.0,"warming_up":false,"health":{"fw_version":"1.0.0","uptime_s":120,`+
+		`"free_heap_bytes":150000,"rssi":-58,"reset_reason":"poweron","buffered":3}}`))
+	if err != nil || r.Seq != 7 || r.CO2 != 812 || r.Health.Buffered != 3 {
+		t.Fatalf("%+v %v", r, err)
+	}
+}

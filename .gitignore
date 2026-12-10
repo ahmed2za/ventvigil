@@ -23,7 +23,10 @@ local.properties
 
 # Firmware
 /firmware/build/
+/firmware/sdkconfig
 /firmware/sdkconfig.old
+/firmware/setup.csv
+/firmware/setup.bin
 /firmware/managed_components/
 
 # OS
