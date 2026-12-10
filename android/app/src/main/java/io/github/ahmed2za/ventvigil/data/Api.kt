@@ -36,6 +36,9 @@ sealed interface LiveMessage {
 private data class Credentials(val email: String, val password: String)
 
 @Serializable
+private data class PushToken(val token: String)
+
+@Serializable
 private data class HistoryBody(val readings: List<Reading>)
 
 @Serializable
@@ -46,13 +49,22 @@ class Api(private val server: String, private val client: OkHttpClient) {
 
     suspend fun signIn(email: String, password: String): Session {
         val body = json.encodeToString(Credentials(email, password))
-        return decode(
-            call(request("sessions").post(body.toRequestBody("application/json".toMediaType()))),
-        )
+        return decode(call(request("sessions").post(jsonBody(body))))
     }
 
     suspend fun signOut(token: String) {
         call(request("sessions", token).delete())
+    }
+
+    suspend fun registerPush(token: String, pushToken: String) {
+        call(request("sessions/push-token", token).put(jsonBody(json.encodeToString(PushToken(pushToken)))))
+    }
+
+    /** The event in a push message, or null if it is not one this version knows. */
+    fun event(text: String): LiveEvent? = try {
+        json.decodeFromString(text)
+    } catch (_: SerializationException) {
+        null
     }
 
     suspend fun overview(token: String): Overview = decode(call(request("overview", token)))
@@ -74,11 +86,8 @@ class Api(private val server: String, private val client: OkHttpClient) {
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
-                try {
-                    trySend(LiveMessage.Event(json.decodeFromString(text)))
-                } catch (_: SerializationException) {
-                    // A malformed frame is dropped; the stream itself is still good.
-                }
+                // A malformed frame is dropped; the stream itself is still good.
+                event(text)?.let { trySend(LiveMessage.Event(it)) }
             }
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
@@ -92,6 +101,8 @@ class Api(private val server: String, private val client: OkHttpClient) {
         val socket = client.newWebSocket(request, listener)
         awaitClose { socket.cancel() }
     }.buffer(Channel.UNLIMITED)
+
+    private fun jsonBody(body: String) = body.toRequestBody("application/json".toMediaType())
 
     private fun request(path: String, token: String? = null) =
         Request.Builder().url("$server/api/v1/$path").apply {

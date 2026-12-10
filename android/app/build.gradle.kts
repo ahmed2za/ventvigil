@@ -6,6 +6,12 @@ plugins {
     alias(libs.plugins.kover)
 }
 
+// Each Firebase project has its own file, kept out of the repository. Without
+// it the app builds and runs with push alerts off.
+if (file("google-services.json").exists()) {
+    apply(plugin = libs.plugins.google.services.get().pluginId)
+}
+
 android {
     namespace = "io.github.ahmed2za.ventvigil"
     compileSdk {
@@ -47,6 +53,8 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.serialization.json)
     implementation(libs.coroutines.android)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
 
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)

@@ -2,15 +2,18 @@ package io.github.ahmed2za.ventvigil.data
 
 import io.github.ahmed2za.ventvigil.domain.Connection
 import io.github.ahmed2za.ventvigil.domain.LiveEvent
+import io.github.ahmed2za.ventvigil.domain.Notice
 import io.github.ahmed2za.ventvigil.domain.Overview
 import io.github.ahmed2za.ventvigil.domain.Reading
 import io.github.ahmed2za.ventvigil.domain.Session
+import io.github.ahmed2za.ventvigil.domain.notice
 import java.io.IOException
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 
 /** The last known state of the home, readable without a network. */
@@ -30,6 +33,8 @@ class Repository(
     private val api: Api,
     private val cache: OverviewCache,
     private val sessions: SessionStore,
+    /** The address push alerts reach this phone at, or null while there is none. */
+    private val pushToken: suspend () -> String?,
 ) {
     val session: StateFlow<Session?> = sessions.session
     val overview: Flow<Overview> = cache.overview
@@ -45,6 +50,25 @@ class Repository(
         } catch (_: IOException) {
             // Signed out on this phone either way; the server expires the token.
         }
+    }
+
+    /** Asks the server to send alerts to this phone. Safe to repeat. */
+    suspend fun registerPush() {
+        val token = session.value?.token ?: return
+        try {
+            api.registerPush(token, pushToken() ?: return)
+        } catch (_: IOException) {
+            // Tried again on the next connection.
+        }
+    }
+
+    /** Takes in an alert that arrived as a push message and says what to show for it. */
+    suspend fun receivePush(message: String): Notice? {
+        // The server can still be sending if the phone was offline at sign-out.
+        if (session.value == null) return null
+        val event = api.event(message) ?: return null
+        cache.apply(event)
+        return overview.first().notice(event)
     }
 
     /** The device's last 24 hours, oldest first. */

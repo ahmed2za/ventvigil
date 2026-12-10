@@ -1,9 +1,11 @@
 package io.github.ahmed2za.ventvigil.data
 
+import io.github.ahmed2za.ventvigil.alert
 import io.github.ahmed2za.ventvigil.device
 import io.github.ahmed2za.ventvigil.domain.Connection
 import io.github.ahmed2za.ventvigil.domain.Level
 import io.github.ahmed2za.ventvigil.domain.LiveEvent
+import io.github.ahmed2za.ventvigil.domain.Notice
 import io.github.ahmed2za.ventvigil.domain.Overview
 import io.github.ahmed2za.ventvigil.domain.Reading
 import io.github.ahmed2za.ventvigil.domain.Session
@@ -42,13 +44,14 @@ class RepositoryTest {
     private val server = MockWebServer()
     private val cache = FakeCache()
     private val sessions = FakeSessions(Session("tok", "2026-12-17T10:00:00Z"))
+    private var phone: String? = "phone"
     private lateinit var repository: Repository
 
     @Before
     fun start() {
         server.start()
         val api = Api(server.url("").toString().trimEnd('/'), OkHttpClient())
-        repository = Repository(api, cache, sessions)
+        repository = Repository(api, cache, sessions) { phone }
     }
 
     @After
@@ -148,6 +151,57 @@ class RepositoryTest {
 
         sessions.save(null)
         assertEquals(emptyList<Reading>(), repository.history("vv-1"))
+    }
+
+    @Test
+    fun `registers the phone for push alerts`() = run {
+        respond(204, "")
+        repository.registerPush()
+        val request = server.takeRequest()
+        assertEquals("PUT /api/v1/sessions/push-token", "${request.method} ${request.url.encodedPath}")
+        assertEquals("Bearer tok", request.headers["Authorization"])
+        assertEquals("""{"token":"phone"}""", request.body?.utf8())
+
+        respond(500, "")
+        repository.registerPush()
+        phone = null
+        repository.registerPush()
+        sessions.save(null)
+        repository.registerPush()
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun `a push alert updates the home and the status bar`() = run {
+        cache.replace(home(device()))
+        val opened = Json.encodeToString(LiveEvent("alert.opened", alert = alert(id = 7)))
+        assertEquals(
+            Notice(7, "Kitchen", "CO₂ 1,038 ppm in Kitchen: open a window."),
+            repository.receivePush(opened),
+        )
+        assertEquals(listOf(alert(id = 7)), cache.overview.first().alerts)
+
+        val cleared = Json.encodeToString(LiveEvent("alert.cleared", alert = alert(id = 7)))
+        assertEquals(Notice(7, "Kitchen", null), repository.receivePush(cleared))
+        assertEquals(home(device()), cache.overview.first())
+    }
+
+    @Test
+    fun `a push alert from an unknown device still shows`() = run {
+        val opened = Json.encodeToString(LiveEvent("alert.opened", alert = alert()))
+        assertEquals(
+            Notice(1, "VentVigil", "CO₂ 1,038 ppm in your home: open a window."),
+            repository.receivePush(opened),
+        )
+    }
+
+    @Test
+    fun `ignores push messages it cannot use`() = run {
+        assertNull(repository.receivePush("not json"))
+        assertNull(repository.receivePush(Json.encodeToString(LiveEvent("something.new"))))
+        sessions.save(null)
+        assertNull(repository.receivePush(Json.encodeToString(LiveEvent("alert.opened", alert = alert()))))
+        assertEquals(Overview(), cache.overview.first())
     }
 
     @Test

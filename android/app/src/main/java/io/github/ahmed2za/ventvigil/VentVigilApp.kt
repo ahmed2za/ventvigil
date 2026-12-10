@@ -8,6 +8,7 @@ import io.github.ahmed2za.ventvigil.data.Repository
 import io.github.ahmed2za.ventvigil.device.AppDatabase
 import io.github.ahmed2za.ventvigil.device.PrefsSessionStore
 import io.github.ahmed2za.ventvigil.device.RoomCache
+import io.github.ahmed2za.ventvigil.device.pushToken
 import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
 
@@ -24,5 +25,6 @@ class AppContainer(context: Context) {
         api = Api(BuildConfig.SERVER_URL, http),
         cache = RoomCache(database.overview()),
         sessions = PrefsSessionStore(context),
+        pushToken = { pushToken(context) },
     )
 }

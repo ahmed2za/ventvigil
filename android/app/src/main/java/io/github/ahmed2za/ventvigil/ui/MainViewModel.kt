@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.ahmed2za.ventvigil.data.ApiException
 import io.github.ahmed2za.ventvigil.data.Repository
 import io.github.ahmed2za.ventvigil.domain.Action
+import io.github.ahmed2za.ventvigil.domain.Connection
 import io.github.ahmed2za.ventvigil.domain.UiState
 import io.github.ahmed2za.ventvigil.domain.reduce
 import java.io.IOException
@@ -34,7 +35,10 @@ class MainViewModel(private val repository: Repository) : ViewModel() {
     suspend fun stayConnected() {
         repository.session.collectLatest { session ->
             if (session != null) {
-                repository.stayConnected(session.token).collect { dispatch(Action.ConnectionChanged(it)) }
+                repository.stayConnected(session.token).collect {
+                    dispatch(Action.ConnectionChanged(it))
+                    if (it == Connection.LIVE) viewModelScope.launch { repository.registerPush() }
+                }
             }
         }
     }
