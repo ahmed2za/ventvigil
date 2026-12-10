@@ -43,8 +43,8 @@ type pair struct {
 	key  *ecdsa.PrivateKey
 }
 
-// Init fills three directories under dir: root (the root key, for this command
-// only), backend and broker. It keeps the authority it finds and renews the
+// Init fills four directories under dir: root (the root key, for this command
+// only), backend, broker and crl (the revocation list). It keeps the authority it finds and renews the
 // certificates of the backend and the broker.
 func Init(dir string, brokerHosts []string) error {
 	now := time.Now()
@@ -52,6 +52,10 @@ func Init(dir string, brokerHosts []string) error {
 		if err := os.MkdirAll(filepath.Join(dir, d), 0o700); err != nil {
 			return err
 		}
+	}
+	// The broker reads the list but does not own it.
+	if err := os.MkdirAll(filepath.Join(dir, "crl"), 0o755); err != nil { //nolint:gosec // the list is public
+		return err
 	}
 	in := func(parts ...string) string { return filepath.Join(append([]string{dir}, parts...)...) }
 
@@ -75,6 +79,14 @@ func Init(dir string, brokerHosts []string) error {
 		return err
 	}
 
+	// The backend fills the list in. Never empty one it wrote.
+	crl := in("crl", "crl.pem")
+	if _, err := readRevoked(crl, issuer.cert); err != nil {
+		if err := writeRevoked(crl, issuer, nil); err != nil {
+			return err
+		}
+	}
+
 	client, err := issue(issuer, leaf(backendName, now, x509.ExtKeyUsageClientAuth))
 	if err != nil {
 		return err
@@ -92,6 +104,7 @@ func Init(dir string, brokerHosts []string) error {
 		os.WriteFile(in("backend", "root.crt"), encode(root.cert), 0o600),
 		os.WriteFile(in("broker", "root.crt"), encode(root.cert), 0o600),
 		own(in("backend"), backendUID),
+		own(in("crl"), backendUID),
 		own(in("broker"), brokerUID),
 	)
 }
@@ -101,9 +114,10 @@ type Issuer struct {
 	issuer pair
 	root   *x509.Certificate
 	client tls.Certificate
+	crl    string
 }
 
-// Load reads the backend directory that Init wrote.
+// Load reads the backend directory that Init wrote, and expects crl next to it.
 func Load(dir string) (*Issuer, error) {
 	issuer, err := load(filepath.Join(dir, "issuer"))
 	if err != nil {
@@ -121,7 +135,7 @@ func Load(dir string) (*Issuer, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Issuer{issuer: issuer, root: root, client: client}, nil
+	return &Issuer{issuer: issuer, root: root, client: client, crl: filepath.Join(filepath.Dir(filepath.Clean(dir)), "crl", "crl.pem")}, nil
 }
 
 // TLS is how the backend connects to the broker.
@@ -154,7 +168,10 @@ func (i *Issuer) Issue(id domain.DeviceID, csr []byte) (domain.Certificate, erro
 	if err != nil {
 		return domain.Certificate{}, err
 	}
-	return domain.Certificate{Chain: string(encode(cert, i.issuer.cert)), Root: string(encode(i.root))}, nil
+	return domain.Certificate{
+		Serial: cert.SerialNumber.Text(16), ExpiresAt: cert.NotAfter,
+		Chain: string(encode(cert, i.issuer.cert)), Root: string(encode(i.root)),
+	}, nil
 }
 
 func template(name string, now time.Time, life time.Duration) *x509.Certificate {

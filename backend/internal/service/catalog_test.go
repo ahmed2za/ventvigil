@@ -67,7 +67,7 @@ func TestOverview(t *testing.T) {
 	if seen.Latest == nil || seen.Latest.CO2 != 900 || !seen.Offline {
 		t.Errorf("seen device: %+v", seen)
 	}
-	for _, method := range []string{"ListRooms", "ListDevices", "Latest", "ListOpen"} {
+	for _, method := range []string{"ListRooms", "ListActive", "Latest", "ListOpen"} {
 		store.failOn = method
 		if _, err := c.Overview(ctx); !errors.Is(err, errBoom) {
 			t.Errorf("%s: %v", method, err)

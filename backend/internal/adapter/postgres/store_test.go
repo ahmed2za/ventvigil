@@ -155,8 +155,8 @@ func TestRoomsDevicesOwnersSessions(t *testing.T) {
 		if err := tx.Devices().Create(ctx, domain.Device{ID: "vv-111111111111", RoomID: "kitchen", State: domain.DeviceActive}); err != nil {
 			return err
 		}
-		all, err := tx.Devices().List(ctx)
-		if err != nil || len(all) != 3 {
+		all, err := tx.Devices().ListActive(ctx)
+		if err != nil || len(all) != 2 {
 			t.Errorf("devices: %+v %v", all, err)
 		}
 		o, err := tx.Owners().Create(ctx, "owner@example.com", "hash")
@@ -273,6 +273,44 @@ func TestEnrolments(t *testing.T) {
 		t.Errorf("taken twice: %v", err)
 	}
 	if err := set("vv-ffffffffffff", hash(1)); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("unknown device: %v", err)
+	}
+}
+
+func TestRevokedCertificates(t *testing.T) {
+	_, store := setup(t)
+	ctx := context.Background()
+	var before, after, later []string
+	err := store.Do(ctx, func(tx domain.Tx) (err error) {
+		e := tx.Enrolments()
+		err = errors.Join(
+			e.AddCertificate(ctx, dev, "a1", t0.Add(time.Hour)),
+			e.AddCertificate(ctx, dev, "a2", t0.Add(2*time.Hour)),
+			e.Set(ctx, dev, bytes.Repeat([]byte{1}, 32), t0.Add(time.Hour)),
+		)
+		if err != nil {
+			return err
+		}
+		if before, err = e.Revoked(ctx, t0); err != nil {
+			return err
+		}
+		if err := errors.Join(tx.Devices().Revoke(ctx, dev), e.Cancel(ctx, dev)); err != nil {
+			return err
+		}
+		if err := e.Take(ctx, dev, bytes.Repeat([]byte{1}, 32), t0); !errors.Is(err, domain.ErrUnauthorized) {
+			t.Errorf("cancelled code: %v", err)
+		}
+		if after, err = e.Revoked(ctx, t0); err != nil {
+			return err
+		}
+		later, err = e.Revoked(ctx, t0.Add(time.Hour))
+		return err
+	})
+	if err != nil || len(before) != 0 || !slices.Equal(after, []string{"a1", "a2"}) || !slices.Equal(later, []string{"a2"}) {
+		t.Fatalf("before %v, after %v, later %v: %v", before, after, later, err)
+	}
+	err = store.Do(ctx, func(tx domain.Tx) error { return tx.Devices().Revoke(ctx, "vv-ffffffffffff") })
+	if !errors.Is(err, domain.ErrUnknownDevice) {
 		t.Errorf("unknown device: %v", err)
 	}
 }

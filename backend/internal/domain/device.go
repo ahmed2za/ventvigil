@@ -20,8 +20,10 @@ func ParseDeviceID(s string) (DeviceID, error) {
 
 // Certificate is a device's identity, in PEM. Root is what it trusts the broker by.
 type Certificate struct {
-	Chain string
-	Root  string
+	Serial    string // hex
+	ExpiresAt time.Time
+	Chain     string
+	Root      string
 }
 
 type DeviceState string

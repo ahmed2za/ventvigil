@@ -163,6 +163,44 @@ func (s *Ingest) CheckOffline(ctx context.Context) error {
 	return nil
 }
 
+// Revoke stops a device's readings and clears its alerts, which nothing else
+// would do once it is silent.
+func (s *Ingest) Revoke(ctx context.Context, id domain.DeviceID) error {
+	now := s.now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var changed []domain.Event
+	err := s.uow.Do(ctx, func(tx domain.Tx) error {
+		changed = nil
+		if err := tx.Devices().Revoke(ctx, id); err != nil {
+			return err
+		}
+		if err := tx.Enrolments().Cancel(ctx, id); err != nil {
+			return err
+		}
+		open, err := tx.Alerts().ListOpen(ctx)
+		if err != nil {
+			return err
+		}
+		for _, a := range open {
+			if a.Device != id {
+				continue
+			}
+			cleared, err := tx.Alerts().Clear(ctx, id, a.Metric, now)
+			if err != nil {
+				return err
+			}
+			changed = append(changed, domain.Event{Type: domain.EventAlertCleared, Alert: &cleared})
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("revoke %s: %w", id, err)
+	}
+	s.emit(ctx, changed)
+	return nil
+}
+
 func (s *Ingest) apply(ctx context.Context, tx domain.Tx, tr domain.Transition, a domain.Alert, at time.Time) (*domain.Event, error) {
 	switch tr {
 	case domain.Raised:

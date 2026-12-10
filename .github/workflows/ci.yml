@@ -46,7 +46,8 @@ jobs:
           docker run -d --name mosquitto -p 8883:8883 \
             -v "$GITHUB_WORKSPACE/deploy/mosquitto:/mosquitto/config:ro" \
             -v /tmp/pki/broker:/mosquitto/certs:ro \
-            eclipse-mosquitto:2
+            -v /tmp/pki/crl:/mosquitto/crl:ro \
+            eclipse-mosquitto:2 sh /mosquitto/config/broker.sh
       - name: Format
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
       - name: Vet
@@ -132,6 +133,18 @@ jobs:
           for _ in $(seq 30); do
             curl -fsS http://127.0.0.1:8000/api/v1/overview -H "Authorization: Bearer $token" \
               | jq -e 'any(.devices[]; .latest)' && exit 0
+            sleep 2
+          done
+          exit 1
+      - name: Revoke it and see the broker turn it away
+        run: |
+          set -a; . ./.env; set +a
+          token=$(curl -fsS -X POST http://127.0.0.1:8000/api/v1/sessions \
+            -H 'content-type: application/json' \
+            -d "{\"email\":\"$VENTVIGIL_OWNER_EMAIL\",\"password\":\"$VENTVIGIL_OWNER_PASSWORD\"}" | jq -r .token)
+          curl -fsS -X POST http://127.0.0.1:8000/api/v1/devices/vv-000000000001/revoke -H "Authorization: Bearer $token"
+          for _ in $(seq 30); do
+            docker compose logs mosquitto | grep "certificate verify failed" && exit 0
             sleep 2
           done
           exit 1

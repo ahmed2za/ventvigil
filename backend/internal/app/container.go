@@ -30,6 +30,7 @@ type Container struct {
 	Ingest     *service.Ingest
 	Catalog    *service.Catalog
 	Auth       *service.Auth
+	Enrolment  *service.Enrolment
 	HTTP       http.Handler
 	subscriber *mqtt.Subscriber
 	issuer     *pki.Issuer
@@ -69,10 +70,11 @@ func Build(ctx context.Context, cfg Config, log *slog.Logger) (*Container, error
 		pool.Close()
 		return nil, err
 	}
+	enrolment := service.NewEnrolment(store, ingest, issuer, now)
 	return &Container{
-		cfg: cfg, log: log, Pool: pool, Ingest: ingest, Catalog: catalog, Auth: auth,
+		cfg: cfg, log: log, Pool: pool, Ingest: ingest, Catalog: catalog, Auth: auth, Enrolment: enrolment,
 		HTTP: httpapi.New(httpapi.Deps{
-			Sessions: auth, Catalog: catalog, Enrolment: service.NewEnrolment(store, issuer, now), Hub: hub, Ready: []httpapi.Pinger{store},
+			Sessions: auth, Catalog: catalog, Enrolment: enrolment, Hub: hub, Ready: []httpapi.Pinger{store},
 			Metrics: m, Log: log, TrustProxy: cfg.TrustProxy,
 		}),
 		subscriber: mqtt.NewSubscriber(ingest, log, m.Readings),
@@ -81,13 +83,17 @@ func Build(ctx context.Context, cfg Config, log *slog.Logger) (*Container, error
 	}, nil
 }
 
-// Start prepares state that needs the database: the bootstrap owner and the
-// alert trackers of alerts left open by the previous run.
+// Start prepares state that needs the database: the bootstrap owner, the
+// broker's revocation list and the trackers of alerts left open by the
+// previous run.
 func (c *Container) Start(ctx context.Context) error {
 	if c.cfg.OwnerEmail != "" {
 		if err := c.Auth.EnsureOwner(ctx, c.cfg.OwnerEmail, c.cfg.OwnerPassword); err != nil {
 			return fmt.Errorf("bootstrap owner: %w", err)
 		}
+	}
+	if err := c.Enrolment.PublishRevoked(ctx); err != nil {
+		return fmt.Errorf("revocation list: %w", err)
 	}
 	return c.Ingest.Restore(ctx)
 }

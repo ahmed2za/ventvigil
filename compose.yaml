@@ -16,10 +16,13 @@ services:
 
   mosquitto:
     image: eclipse-mosquitto:2
+    command: ["sh", "/mosquitto/config/broker.sh"]
     volumes:
+      - ./deploy/mosquitto/broker.sh:/mosquitto/config/broker.sh:ro
       - ./deploy/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
       - ./deploy/mosquitto/acl.conf:/mosquitto/config/acl.conf:ro
       - pki-broker:/mosquitto/certs:ro
+      - pki-crl:/mosquitto/crl:ro
       - mqttdata:/mosquitto/data
     healthcheck:
       test:
@@ -46,6 +49,7 @@ services:
       - pki-root:/pki/root
       - pki-backend:/pki/backend
       - pki-broker:/pki/broker
+      - pki-crl:/pki/crl
 
   migrate:
     build: ./backend
@@ -71,6 +75,7 @@ services:
       VENTVIGIL_FIREBASE_KEY: ${VENTVIGIL_FIREBASE_KEY:-}
     volumes:
       - pki-backend:/pki/backend:ro
+      - pki-crl:/pki/crl
     # Loopback only, for the Vite dev server and /metrics; browsers use web.
     ports:
       - "127.0.0.1:8080:8080"
@@ -106,3 +111,4 @@ volumes:
   pki-root:
   pki-backend:
   pki-broker:
+  pki-crl:

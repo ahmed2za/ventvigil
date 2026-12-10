@@ -79,13 +79,21 @@ func run(ctx context.Context, log *slog.Logger, api, broker string, n int, inter
 	}
 	conns := make([]*autopaho.ConnectionManager, n)
 	for i, id := range ids {
-		if conns[i], err = connect(ctx, api, token, u, id); err != nil {
+		conns[i], err = connect(ctx, api, token, u, id)
+		if errors.Is(err, domain.ErrDeviceRevoked) {
+			log.Warn("device is revoked, leaving it out", "device", id)
+			continue
+		}
+		if err != nil {
 			return fmt.Errorf("%s: %w", id, err)
 		}
 	}
 	log.Info("simulating", "devices", n, "interval", interval.String())
 	var wg sync.WaitGroup
 	for i, id := range ids {
+		if conns[i] == nil {
+			continue
+		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -222,6 +230,9 @@ func create(ctx context.Context, url, token string, v, out any) error {
 		return err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusConflict {
+		return domain.ErrDeviceRevoked
+	}
 	if resp.StatusCode != http.StatusCreated {
 		return fmt.Errorf("POST %s: %s", url, resp.Status)
 	}

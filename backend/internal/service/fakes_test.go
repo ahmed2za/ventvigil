@@ -22,6 +22,7 @@ type memStore struct {
 	alerts   []domain.Alert
 	push     map[string]string // session id to phone
 	enrol    map[domain.DeviceID]enrolment
+	certs    []certificate
 	failOn   string // name of a method that returns errBoom
 }
 
@@ -58,6 +59,7 @@ func (s *memStore) clone() *memStore {
 		c.sessions[k] = v
 	}
 	maps.Copy(c.enrol, s.enrol)
+	c.certs = slices.Clone(s.certs)
 	for k, v := range s.push {
 		c.push[k] = v
 	}
@@ -126,16 +128,14 @@ func (s *memStore) Create(_ context.Context, d domain.Device) error {
 	return domain.ErrNotFound
 }
 
-func (s *memStore) List(ctx context.Context) ([]domain.Device, error) {
-	if err := s.fail("ListDevices"); err != nil {
-		return nil, err
+func (s *memStore) Revoke(_ context.Context, id domain.DeviceID) error {
+	d, ok := s.devices[id]
+	if !ok {
+		return domain.ErrUnknownDevice
 	}
-	var out []domain.Device
-	for _, d := range s.devices {
-		out = append(out, d)
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
-	return out, nil
+	d.State = domain.DeviceRevoked
+	s.devices[id] = d
+	return nil
 }
 
 func (s *memStore) ListActive(context.Context) ([]domain.Device, error) {
@@ -295,6 +295,38 @@ func (r enrolRepo) Take(_ context.Context, id domain.DeviceID, hash []byte, now 
 	}
 	delete(r.s.enrol, id)
 	return nil
+}
+
+type certificate struct {
+	device  domain.DeviceID
+	serial  string
+	expires time.Time
+}
+
+func (r enrolRepo) Cancel(_ context.Context, id domain.DeviceID) error {
+	delete(r.s.enrol, id)
+	return nil
+}
+
+func (r enrolRepo) AddCertificate(_ context.Context, id domain.DeviceID, serial string, expires time.Time) error {
+	if err := r.s.fail("AddCertificate"); err != nil {
+		return err
+	}
+	r.s.certs = append(r.s.certs, certificate{id, serial, expires})
+	return nil
+}
+
+func (r enrolRepo) Revoked(_ context.Context, now time.Time) ([]string, error) {
+	if err := r.s.fail("Revoked"); err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, c := range r.s.certs {
+		if r.s.devices[c.device].State == domain.DeviceRevoked && c.expires.After(now) {
+			out = append(out, c.serial)
+		}
+	}
+	return out, nil
 }
 
 type pushRepo struct{ s *memStore }

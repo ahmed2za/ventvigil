@@ -58,7 +58,7 @@ func (c *Catalog) Overview(ctx context.Context) (Overview, error) {
 		if err != nil {
 			return err
 		}
-		devices, err := tx.Devices().List(ctx)
+		devices, err := tx.Devices().ListActive(ctx)
 		if err != nil {
 			return err
 		}

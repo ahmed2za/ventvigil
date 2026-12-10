@@ -14,7 +14,7 @@ type DeviceRepository interface {
 	Create(ctx context.Context, d Device) error           // ErrConflict if the id exists, ErrNotFound if the room does not
 	Get(ctx context.Context, id DeviceID) (Device, error) // ErrUnknownDevice if absent
 	MarkSeen(ctx context.Context, id DeviceID, at time.Time, h Health) error
-	List(ctx context.Context) ([]Device, error)
+	Revoke(ctx context.Context, id DeviceID) error // ErrUnknownDevice if absent
 	ListActive(ctx context.Context) ([]Device, error)
 }
 
@@ -49,15 +49,21 @@ type PushTokenRepository interface {
 	Delete(ctx context.Context, token string) error
 }
 
-// EnrolmentRepository holds one-time codes, as SHA-256, at most one per device.
+// EnrolmentRepository holds one-time codes, as SHA-256, at most one per device,
+// and the certificates they were traded for.
 type EnrolmentRepository interface {
 	Set(ctx context.Context, id DeviceID, codeHash []byte, expires time.Time) error
 	Take(ctx context.Context, id DeviceID, codeHash []byte, now time.Time) error // ErrUnauthorized unless it is there and in time
+	Cancel(ctx context.Context, id DeviceID) error
+	AddCertificate(ctx context.Context, id DeviceID, serial string, expires time.Time) error
+	Revoked(ctx context.Context, now time.Time) ([]string, error) // serials of revoked devices' unexpired certificates
 }
 
-// CertificateIssuer signs a device's certificate request (PEM).
+// CertificateIssuer signs certificate requests (PEM) and tells the broker which
+// certificates to turn away.
 type CertificateIssuer interface {
 	Issue(id DeviceID, csr []byte) (Certificate, error) // ErrInvalidCSR
+	PublishRevoked(serials []string) error
 }
 
 // Tx is the set of repositories bound to one transaction.

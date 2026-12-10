@@ -97,6 +97,13 @@ func (fakeEnrolment) Complete(_ context.Context, _, code string, csr []byte) (do
 	return domain.Certificate{Chain: "signed " + string(csr), Root: "root"}, nil
 }
 
+func (fakeEnrolment) Revoke(_ context.Context, id string) error {
+	if id != string(dev) {
+		return domain.ErrUnknownDevice
+	}
+	return nil
+}
+
 type pinger struct{ err error }
 
 func (p pinger) Ping(context.Context) error { return p.err }
@@ -255,6 +262,15 @@ func TestEnrolment(t *testing.T) {
 	}
 	if rec := e.do("POST", "/api/v1/devices/vv-ffffffffffff/enrolment", "", true); rec.Code != 404 {
 		t.Errorf("unknown device: %d", rec.Code)
+	}
+	if rec := e.do("POST", path+"/revoke", "", true); rec.Code != 204 {
+		t.Errorf("revoke: %d", rec.Code)
+	}
+	if rec := e.do("POST", path+"/revoke", "", false); rec.Code != 401 {
+		t.Errorf("revoke without a session: %d", rec.Code)
+	}
+	if rec := e.do("POST", "/api/v1/devices/vv-ffffffffffff/revoke", "", true); rec.Code != 404 {
+		t.Errorf("revoke an unknown device: %d", rec.Code)
 	}
 	rec := e.do("POST", path+"/certificate", `{"code":"code","csr":"me"}`, false)
 	if rec.Code != 201 || strings.TrimSpace(rec.Body.String()) != `{"ca":"root","certificate":"signed me"}` {

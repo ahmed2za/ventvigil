@@ -38,6 +38,7 @@ type Catalog interface {
 type Enrolment interface {
 	Start(ctx context.Context, id string) (string, time.Time, error)
 	Complete(ctx context.Context, id, code string, csr []byte) (domain.Certificate, error)
+	Revoke(ctx context.Context, id string) error
 }
 
 type Pinger interface {
@@ -80,6 +81,7 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/v1/devices", a.auth(a.createDevice))
 	mux.HandleFunc("POST /api/v1/devices/{id}/enrolment", a.auth(a.startEnrolment))
 	mux.HandleFunc("POST /api/v1/devices/{id}/certificate", a.certificate)
+	mux.HandleFunc("POST /api/v1/devices/{id}/revoke", a.auth(a.revoke))
 	mux.HandleFunc("GET /api/v1/events", a.events)
 	return a.observe(mux)
 }
@@ -259,6 +261,14 @@ func (a api) startEnrolment(w http.ResponseWriter, r *http.Request, _ string) {
 		return
 	}
 	writeJSON(w, 201, map[string]any{"code": code, "expires_at": expires})
+}
+
+func (a api) revoke(w http.ResponseWriter, r *http.Request, _ string) {
+	if err := a.Enrolment.Revoke(r.Context(), r.PathValue("id")); err != nil {
+		a.fail(w, err)
+		return
+	}
+	w.WriteHeader(204)
 }
 
 // certificate is called by the device, which has no session: the one-time

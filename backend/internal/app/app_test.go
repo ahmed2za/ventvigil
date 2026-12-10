@@ -118,6 +118,11 @@ func TestAPIEndToEnd(t *testing.T) {
 	if hist := string(call("GET", "/api/v1/devices/vv-a1b2c3d4e5f6/readings?from="+from+"&to="+to, tok, "", 200)); !strings.Contains(hist, `"seq":1`) {
 		t.Fatalf("history: %s", hist)
 	}
+	call("POST", "/api/v1/devices/vv-a1b2c3d4e5f6/revoke", tok, "", 204)
+	if body := string(call("GET", "/api/v1/overview", tok, "", 200)); strings.Contains(body, "vv-a1b2c3d4e5f6") {
+		t.Fatalf("revoked device in the overview: %s", body)
+	}
+	call("POST", "/api/v1/devices/vv-a1b2c3d4e5f6/enrolment", tok, "", 409)
 	call("PUT", "/api/v1/sessions/push-token", tok, `{"token":"phone"}`, 204)
 	call("DELETE", "/api/v1/sessions", tok, "", 204)
 	call("GET", "/api/v1/overview", tok, "", 401)

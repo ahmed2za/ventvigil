@@ -149,6 +149,25 @@ func (r enrolments) Take(ctx context.Context, id domain.DeviceID, codeHash []byt
 	return err
 }
 
+func (r enrolments) Cancel(ctx context.Context, id domain.DeviceID) error {
+	_, err := r.tx.Exec(ctx, `DELETE FROM enrolments WHERE device_id = $1`, id)
+	return err
+}
+
+func (r enrolments) AddCertificate(ctx context.Context, id domain.DeviceID, serial string, expires time.Time) error {
+	_, err := r.tx.Exec(ctx, `INSERT INTO certificates (serial, device_id, expires_at) VALUES ($1, $2, $3)`, serial, id, expires)
+	return mapErr(err)
+}
+
+func (r enrolments) Revoked(ctx context.Context, now time.Time) ([]string, error) {
+	rows, err := r.tx.Query(ctx, `SELECT c.serial FROM certificates c JOIN devices d ON d.id = c.device_id
+		WHERE d.state = 'revoked' AND c.expires_at > $1 ORDER BY c.serial`, now)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
 type devices repos
 
 func (r devices) Create(ctx context.Context, d domain.Device) error {
@@ -156,12 +175,12 @@ func (r devices) Create(ctx context.Context, d domain.Device) error {
 	return mapErr(err)
 }
 
-func (r devices) List(ctx context.Context) ([]domain.Device, error) {
-	rows, err := r.tx.Query(ctx, `SELECT `+deviceColumns+` FROM devices ORDER BY id`)
-	if err != nil {
-		return nil, err
+func (r devices) Revoke(ctx context.Context, id domain.DeviceID) error {
+	tag, err := r.tx.Exec(ctx, `UPDATE devices SET state = 'revoked' WHERE id = $1`, id)
+	if err == nil && tag.RowsAffected() == 0 {
+		return domain.ErrUnknownDevice
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.Device, error) { return scanDevice(row) })
+	return err
 }
 
 const deviceColumns = `id, room_id, state, last_seen, firmware_version, uptime_s, free_heap_bytes, rssi, reset_reason, buffered`

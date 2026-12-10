@@ -45,8 +45,9 @@ func broker(t *testing.T) (string, *pki.Issuer) {
 	return raw, issuer
 }
 
-// enrol gives a device the TLS config it would end up with.
-func enrol(t *testing.T, issuer *pki.Issuer, id domain.DeviceID) *tls.Config {
+// enrol gives a device the TLS config it would end up with, and the serial of
+// its certificate.
+func enrol(t *testing.T, issuer *pki.Issuer, id domain.DeviceID) (*tls.Config, string) {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -70,7 +71,7 @@ func enrol(t *testing.T, issuer *pki.Issuer, id domain.DeviceID) *tls.Config {
 	}
 	cfg := issuer.TLS()
 	cfg.Certificates = []tls.Certificate{cert}
-	return cfg
+	return cfg, signed.Serial
 }
 
 // dial opens one MQTT connection, without the retries of a real client.
@@ -105,7 +106,8 @@ func TestBrokerDeliversADevicesOwnReadings(t *testing.T) {
 	go func() { done <- sub.Run(ctx, Config{URL: raw, ClientID: "ventvigil-backend", TLS: issuer.TLS()}) }()
 
 	// It asks for the backend's session, and must not get it.
-	device, ack, err := dial(ctx, raw, enrol(t, issuer, dev), "ventvigil-backend")
+	cfg, _ := enrol(t, issuer, dev)
+	device, ack, err := dial(ctx, raw, cfg, "ventvigil-backend")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,6 +178,40 @@ func TestBrokerTurnsStrangersAway(t *testing.T) {
 			t.Errorf("%s: let in", name)
 		}
 		cancel()
+	}
+}
+
+func TestBrokerDropsARevokedDevice(t *testing.T) {
+	raw, issuer := broker(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	stolen, serial := enrol(t, issuer, "vv-000000000002")
+	other, _ := enrol(t, issuer, "vv-000000000003")
+	conn, _, err := dial(ctx, raw, stolen, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = issuer.PublishRevoked(nil) })
+	if err := issuer.PublishRevoked([]string{serial}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-conn.Done():
+	case <-ctx.Done():
+		t.Fatal("the revoked device is still connected")
+	}
+	for {
+		if c, _, err := dial(ctx, raw, other, ""); err == nil {
+			_ = c.Disconnect(&paho.Disconnect{})
+			break
+		}
+		if ctx.Err() != nil {
+			t.Fatal("the broker did not come back for other devices")
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	if _, _, err := dial(ctx, raw, stolen, ""); err == nil {
+		t.Fatal("the revoked device was let in")
 	}
 }
 
