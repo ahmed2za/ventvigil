@@ -10,14 +10,14 @@ most 16 KiB, and unknown fields are rejected. Every response carries
 
 Every error is `{"error": "<message>"}` with one of these statuses:
 
-| Status | When                                                    |
-| ------ | ------------------------------------------------------- |
-| 400    | Malformed JSON, invalid device id, room, range or owner |
-| 401    | Missing, wrong, expired or signed-out token             |
-| 404    | Unknown room or device                                  |
-| 409    | The room or device already exists                       |
-| 429    | Too many failed sign-ins; `Retry-After: 900`            |
-| 500    | Anything else; details go to the log, not the client    |
+| Status | When                                                                      |
+| ------ | ------------------------------------------------------------------------- |
+| 400    | Malformed JSON, or an invalid device id, room, range, owner or push token |
+| 401    | Missing, wrong, expired or signed-out token                               |
+| 404    | Unknown room or device                                                    |
+| 409    | The room or device already exists                                         |
+| 429    | Too many failed sign-ins; `Retry-After: 900`                              |
+| 500    | Anything else; details go to the log, not the client                      |
 
 ## Authentication
 
@@ -38,6 +38,7 @@ All of these need a token.
 
 | Method and path                               | Body             | Success                                                     |
 | --------------------------------------------- | ---------------- | ----------------------------------------------------------- |
+| `PUT /api/v1/sessions/push-token`             | `{"token"}`      | `204`                                                       |
 | `GET /api/v1/overview`                        |                  | `200` rooms, devices with their latest reading, open alerts |
 | `GET /api/v1/devices/{id}/readings?from=&to=` |                  | `200 {"readings": [...]}`, oldest first, at most 48 h       |
 | `POST /api/v1/rooms`                          | `{"id", "name"}` | `201 {"id", "name"}`                                        |
@@ -45,6 +46,9 @@ All of these need a token.
 
 `from` and `to` are RFC 3339 timestamps. A device id matches `vv-` and 12
 lowercase hex digits.
+
+A push token is the address Firebase gives the phone, at most 1024 bytes. Each
+session holds one, and signing out removes it.
 
 A reading:
 
@@ -86,6 +90,12 @@ answers with `ventvigil.v1` and then sends one JSON message per event:
 
 The server pings every 30 seconds. A client that falls behind is closed with
 status 1013 (try again later) and should reconnect and reload the overview.
+
+## Push messages
+
+When `VENTVIGIL_FIREBASE_KEY` is set, every registered phone gets a Firebase data
+message as an alert opens or clears. Its `event` field is the JSON of the
+matching live event above, as a string.
 
 ## Operations
 

@@ -35,7 +35,8 @@ These are deliberate for the current stage and tracked in the ADRs:
   set `X-Forwarded-For`. Remove that mapping in any shared deployment.
 - **No TLS on the web port.** Put a TLS-terminating proxy in front before
   exposing it beyond the local machine.
-- **Push notifications are not wired.** The backend logs alerts instead (ADR 0009).
+- **Push alerts pass through Google.** A message holds the device id, the metric
+  and its value. Push stays off until you set a Firebase key (ADR 0009).
 - **The Android session token is not encrypted at rest.** It sits in the app's
   private storage, so reading it takes a rooted phone.
 - **One owner account**, created from environment variables at start-up.

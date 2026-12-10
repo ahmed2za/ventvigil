@@ -27,7 +27,10 @@ Use Firebase Cloud Messaging (option 1).
   stores it per owner session and deletes it on sign-out or when FCM reports it
   invalid.
 - The backend sends data messages through the FCM HTTP v1 API on alert open and
-  clear. The message carries only IDs and the alert text, never readings history.
+  clear. The message carries the alert alone, never readings history, and the
+  app writes the text. An opened alert goes out at high priority. A cleared one
+  removes the notification at normal priority, since Android demotes apps whose
+  urgent messages show nothing; on a sleeping phone it can arrive late.
 - The service-account key and the app's `google-services.json` come from the
   environment and CI secrets; neither is committed. Without them the backend
   logs that push is disabled and everything else keeps working.

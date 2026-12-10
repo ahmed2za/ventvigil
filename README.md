@@ -22,17 +22,18 @@ opens without a connection.
 
 ## Status
 
-| Part                                                                | State                                                                                                            |
-| ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Go backend: MQTT ingest, alerts, REST API, live WebSocket           | Working, tested                                                                                                  |
-| Web dashboard (React, TypeScript)                                   | Working, tested                                                                                                  |
-| Device simulator (stands in for the hardware)                       | Working                                                                                                          |
-| Docker Compose deployment                                           | Working                                                                                                          |
-| Device identity with mutual TLS                                     | Planned ([ADR 0003](docs/adr/0003-device-identity-mtls.md))                                                      |
-| Android app (Kotlin, Compose): live rooms and alerts, works offline | Working, tested                                                                                                  |
-| ESP32 firmware                                                      | Planned                                                                                                          |
-| Push alerts and BLE pairing in the app                              | Planned ([ADR 0008](docs/adr/0008-android-architecture.md), [0009](docs/adr/0009-android-push-notifications.md)) |
-| Signed OTA updates with staged rollout                              | Planned ([ADR 0005](docs/adr/0005-signed-ota-staged-rollout.md))                                                 |
+| Part                                                                | State                                                            |
+| ------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Go backend: MQTT ingest, alerts, REST API, live WebSocket           | Working, tested                                                  |
+| Web dashboard (React, TypeScript)                                   | Working, tested                                                  |
+| Device simulator (stands in for the hardware)                       | Working                                                          |
+| Docker Compose deployment                                           | Working                                                          |
+| Device identity with mutual TLS                                     | Planned ([ADR 0003](docs/adr/0003-device-identity-mtls.md))      |
+| Android app (Kotlin, Compose): live rooms and alerts, works offline | Working, tested                                                  |
+| Push alerts on the phone                                            | Built and tested with a fake; not yet run against Firebase       |
+| ESP32 firmware                                                      | Planned                                                          |
+| BLE pairing in the app                                              | Planned ([ADR 0008](docs/adr/0008-android-architecture.md))      |
+| Signed OTA updates with staged rollout                              | Planned ([ADR 0005](docs/adr/0005-signed-ota-staged-rollout.md)) |
 
 The project is built simulation-first ([ADR 0007](docs/adr/0007-simulation-first.md)):
 the simulator speaks the same MQTT contract a real device will.
@@ -116,6 +117,26 @@ adb reverse tcp:8000 tcp:8000
 ./gradlew installDebug -Pventvigil.server=http://127.0.0.1:8000
 ```
 
+### Push alerts
+
+Alerts can reach the phone while the app is closed. This goes through Firebase
+Cloud Messaging ([ADR 0009](docs/adr/0009-android-push-notifications.md)), so
+you need a free Firebase project of your own. In the
+[Firebase console](https://console.firebase.google.com):
+
+1. Create a project and add an Android app named `io.github.ahmed2za.ventvigil`.
+2. Download `google-services.json` into `android/app/` and install the app again.
+3. Under Project settings, Service accounts, generate a private key. Add it to
+   `.env` and restart the backend:
+
+```sh
+printf "\nVENTVIGIL_FIREBASE_KEY='%s'\n" "$(cat path/to/key.json)" >> .env
+docker compose up -d
+```
+
+Git ignores `.env` and `google-services.json`. Keep the key file outside the
+repository and delete it once it is in `.env`.
+
 ## Tests
 
 |         | Command                                                           | Coverage                    |
@@ -137,7 +158,7 @@ backend/          Go service and device simulator
   internal/
     domain/       rules and types, standard library only
     service/      use cases
-    adapter/      postgres, mqtt, httpapi, argon2id, metrics
+    adapter/      postgres, mqtt, httpapi, fcm, argon2id, metrics
     app/          configuration and wiring
 web/              React dashboard, nginx config
 android/          Kotlin app
