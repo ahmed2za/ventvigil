@@ -14,10 +14,11 @@ never relies on colour alone.
 
 ![The dashboard: a floor plan with one room poor, one bad, one fair, two good and one without signal, the alert list, and the selected room's readings](docs/screenshot.png)
 
-The Android app shows the same rooms and alerts on a phone. It keeps the last
-state it saw, so it still opens without a connection.
+The Android app shows the same rooms and alerts on a phone, with a chart of
+the last 24 hours for each room. It keeps the last state it saw, so it still
+opens without a connection.
 
-<img src="docs/android.png" width="600" alt="The Android app: the room list with three open alerts, and the kitchen's readings">
+<img src="docs/android.png" width="600" alt="The Android app: the room list with three open alerts, and the living room's readings with a chart of the last 24 hours">
 
 ## Status
 
@@ -117,11 +118,11 @@ adb reverse tcp:8000 tcp:8000
 
 ## Tests
 
-|         | Command                                                           | Coverage                     |
-| ------- | ----------------------------------------------------------------- | ---------------------------- |
-| Backend | `cd backend && go test -race -p 1 -coverpkg=./internal/... ./...` | 92% (CI gate: 90%)           |
-| Web     | `cd web && npm run coverage`                                      | 98% on logic (CI gate: 90%)  |
-| Android | `cd android && ./gradlew testDebugUnitTest koverVerifyDebug`      | 100% on logic (CI gate: 90%) |
+|         | Command                                                           | Coverage                    |
+| ------- | ----------------------------------------------------------------- | --------------------------- |
+| Backend | `cd backend && go test -race -p 1 -coverpkg=./internal/... ./...` | 92% (CI gate: 90%)          |
+| Web     | `cd web && npm run coverage`                                      | 98% on logic (CI gate: 90%) |
+| Android | `cd android && ./gradlew testDebugUnitTest koverVerifyDebug`      | 99% on logic (CI gate: 90%) |
 
 The Android logic is tested on the JVM, against a fake server; the screens and
 the Room cache have tests that run on a device.
