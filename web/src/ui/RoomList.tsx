@@ -25,13 +25,15 @@ export function RoomList({ rooms, statuses, now, onSelect }: Props) {
           <th scope="col" className="num">
             PM2.5 µg/m³
           </th>
-          <th scope="col" className="num">
+          <th scope="col" className="num wide">
             °C
           </th>
-          <th scope="col" className="num">
+          <th scope="col" className="num wide">
             RH %
           </th>
-          <th scope="col">Updated</th>
+          <th scope="col" className="wide">
+            Updated
+          </th>
         </tr>
       </thead>
       <tbody>
@@ -59,11 +61,11 @@ export function RoomList({ rooms, statuses, now, onSelect }: Props) {
                 </span>
               </td>
               {(["co2", "pm25", "temperature", "humidity"] as const).map((m) => (
-                <td key={m} className="num">
+                <td key={m} className={m === "co2" || m === "pm25" ? "num" : "num wide"}>
                   {latest ? formatNumber(m, latest.values[m].value) : "–"}
                 </td>
               ))}
-              <td>{latest ? age(latest.measured_at, now) : "never"}</td>
+              <td className="wide">{latest ? age(latest.measured_at, now) : "never"}</td>
             </tr>
           );
         })}

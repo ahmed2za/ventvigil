@@ -29,7 +29,7 @@ export type Action =
   | { type: "select"; room: string | null }
   | { type: "view"; view: State["view"] };
 
-export function initialState(session: Session | null): State {
+export function initialState(session: Session | null, view: State["view"] = "plan"): State {
   return {
     session,
     signInError: null,
@@ -39,7 +39,7 @@ export function initialState(session: Session | null): State {
     alerts: [],
     live: "closed",
     selected: null,
-    view: "plan",
+    view,
   };
 }
 
@@ -50,7 +50,7 @@ export function reducer(state: State, action: Action): State {
     case "signInFailed":
       return { ...state, signInError: action.error };
     case "signedOut":
-      return initialState(null);
+      return initialState(null, state.view);
     case "loading":
       return { ...state, data: { status: "loading", error: null } };
     case "loaded": {

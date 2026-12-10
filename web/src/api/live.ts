@@ -7,6 +7,8 @@ export interface LiveHandlers {
   onStatus(s: LiveStatus): void;
   /** Called on every successful (re)connection: reload state missed while away. */
   onConnected(): void;
+  /** Called when a connection fails or drops. */
+  onLost(): void;
 }
 
 export interface LiveOptions {
@@ -68,6 +70,7 @@ export function connectLive(h: LiveHandlers, o: LiveOptions): () => void {
       socket = null;
       if (stopped) return;
       h.onStatus("closed");
+      h.onLost();
       schedule(open, backoff(attempt++, random));
     };
   };

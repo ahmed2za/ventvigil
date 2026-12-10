@@ -19,7 +19,11 @@ type PlanState =
 
 export function App() {
   const [state, dispatch] = useReducer(reducer, null, () =>
-    initialState(loadSession(localStorage, Date.now())),
+    initialState(
+      loadSession(localStorage, Date.now()),
+      // Plan labels shrink below a readable size on a phone.
+      window.matchMedia("(max-width: 640px)").matches ? "list" : "plan",
+    ),
   );
   const [now, setNow] = useState(() => Date.now());
   const [plan, setPlan] = useState<PlanState>({ status: "loading" });
@@ -87,10 +91,12 @@ export function App() {
           dispatch({ type: "live", status });
         },
         onConnected: () => void load(), // catch up on anything missed while disconnected
+        // Browsers hide the handshake status; a 401 here signs an ended session out.
+        onLost: () => void client.overview().catch(() => undefined),
       },
       { url: `${scheme}://${location.host}/api/v1/events`, token },
     );
-  }, [token, load]);
+  }, [token, load, client]);
 
   const statuses = useMemo(() => {
     const devices = Object.values(state.devices);
@@ -122,9 +128,6 @@ export function App() {
   };
   const selectedRoom = state.rooms.find((r) => r.id === state.selected);
   const selectedStatus = selectedRoom && statuses.get(selectedRoom.id);
-  const attention = [...statuses.values()].filter(
-    (s) => s.level === "poor" || s.level === "bad" || s.level === "offline",
-  ).length;
   const unplaced =
     plan.status === "ready"
       ? state.rooms.filter((r) => !plan.plan.rooms.some((p) => p.room === r.id))
@@ -148,8 +151,8 @@ export function App() {
             <dd className="num">{state.rooms.length}</dd>
           </div>
           <div>
-            <dt>Need attention</dt>
-            <dd className="num">{attention}</dd>
+            <dt>Open alerts</dt>
+            <dd className="num">{state.alerts.length}</dd>
           </div>
           <div>
             <dt>Live</dt>
@@ -271,7 +274,7 @@ export function App() {
 
         <aside className="panel" aria-label="Details">
           <section aria-labelledby="alerts-title">
-            <h2 id="alerts-title">Needs attention</h2>
+            <h2 id="alerts-title">Open alerts</h2>
             <AlertList
               alerts={state.alerts}
               devices={state.devices}

@@ -25,11 +25,13 @@ function setup() {
   const statuses: string[] = [];
   const events: unknown[] = [];
   let connected = 0;
+  let lost = 0;
   const stop = connectLive(
     {
       onEvent: (e) => events.push(e),
       onStatus: (s) => statuses.push(s),
       onConnected: () => connected++,
+      onLost: () => lost++,
     },
     {
       url: "ws://x/api/v1/events",
@@ -43,7 +45,7 @@ function setup() {
       random: () => 1,
     },
   );
-  return { sockets, timers, statuses, events, stop, connected: () => connected };
+  return { sockets, timers, statuses, events, stop, connected: () => connected, lost: () => lost };
 }
 
 describe("connectLive", () => {
@@ -66,6 +68,7 @@ describe("connectLive", () => {
     t.timers[0]!.fn();
     t.sockets[1]!.onclose?.();
     expect(t.timers.map((x) => x.ms)).toEqual([1000, 2000]);
+    expect(t.lost()).toBe(2);
     t.timers[1]!.fn();
     t.sockets[2]!.onopen?.();
     t.sockets[2]!.onclose?.();
@@ -77,6 +80,7 @@ describe("connectLive", () => {
     t.stop();
     expect(t.sockets[0]!.closed).toBe(true);
     expect(t.timers).toHaveLength(0);
+    expect(t.lost()).toBe(0);
     expect(t.statuses.at(-1)).toBe("closed");
   });
 

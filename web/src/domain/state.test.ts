@@ -91,5 +91,6 @@ describe("reducer", () => {
     s = reducer(s, { type: "live", status: "open" });
     s = reducer(s, { type: "select", room: "bedroom" });
     expect([s.view, s.live, s.selected]).toEqual(["list", "open", "bedroom"]);
+    expect(reducer(s, { type: "signedOut" }).view).toBe("list");
   });
 });

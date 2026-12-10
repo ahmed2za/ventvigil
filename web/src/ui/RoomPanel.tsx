@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Client } from "../api/client";
 import { age, formatNumber, metricName, unit } from "../domain/format";
 import { levelText, type RoomStatus } from "../domain/status";
@@ -30,6 +30,12 @@ export function RoomPanel({ room, status, client, now, maxGapMs }: Props) {
   const [live, setLive] = useState<Reading[]>([]);
   const [metric, setMetric] = useState<Metric>("co2");
   const deviceId = device?.id;
+  const top = useRef<HTMLElement>(null);
+
+  // On one-column layouts the panel opens below the fold.
+  useEffect(() => {
+    if (window.matchMedia("(max-width: 960px)").matches) top.current?.scrollIntoView();
+  }, []);
 
   useEffect(() => {
     if (!deviceId) return;
@@ -61,7 +67,7 @@ export function RoomPanel({ room, status, client, now, maxGapMs }: Props) {
 
   return (
     <>
-      <section aria-labelledby="room-title">
+      <section ref={top} aria-labelledby="room-title">
         <div className="card-head">
           <h2 id="room-title">{room.name}</h2>
           <span className={`state lvl-${status.level}`}>

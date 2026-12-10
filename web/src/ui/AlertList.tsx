@@ -12,8 +12,7 @@ interface Props {
 }
 
 export function AlertList({ alerts, devices, rooms, now, onSelect }: Props) {
-  if (alerts.length === 0)
-    return <p className="meta">Nothing needs attention. Every room is within its limits.</p>;
+  if (alerts.length === 0) return <p className="meta">No open alerts.</p>;
   const roomOf = (device: string) => {
     const id = devices[device]?.room;
     return { id, name: rooms.find((r) => r.id === id)?.name ?? "an unassigned room" };
@@ -35,7 +34,7 @@ export function AlertList({ alerts, devices, rooms, now, onSelect }: Props) {
             >
               <StateSymbol level={level} />
               <span>{alertMessage(a, room.name)}</span>
-              <span className="when">Since {age(a.opened_at, now)}</span>
+              <span className="when">Opened {age(a.opened_at, now)}</span>
             </button>
           </li>
         );
