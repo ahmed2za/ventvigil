@@ -30,7 +30,7 @@ opens without a connection.
 | Docker Compose deployment                                           | Working                                                          |
 | Device identity with mutual TLS                                     | Planned ([ADR 0003](docs/adr/0003-device-identity-mtls.md))      |
 | Android app (Kotlin, Compose): live rooms and alerts, works offline | Working, tested                                                  |
-| Push alerts on the phone                                            | Built and tested with a fake; not yet run against Firebase       |
+| Push alerts on the phone                                            | Working, tested                                                  |
 | ESP32 firmware                                                      | Planned                                                          |
 | BLE pairing in the app                                              | Planned ([ADR 0008](docs/adr/0008-android-architecture.md))      |
 | Signed OTA updates with staged rollout                              | Planned ([ADR 0005](docs/adr/0005-signed-ota-staged-rollout.md)) |
