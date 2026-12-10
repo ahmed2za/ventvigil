@@ -4,7 +4,8 @@ This is a personal portfolio project, but issues and suggestions are welcome.
 
 ## Setup
 
-Requirements: Go 1.27, Node 26, Docker with Compose.
+Requirements: Go 1.27, Node 26, Docker with Compose. For the Android
+app, JDK 21 and the Android SDK (Android Studio brings both).
 
 ```sh
 cp .env.example .env    # then change every value
@@ -34,6 +35,16 @@ npm run lint
 npm run typecheck
 npm run coverage
 ```
+
+Android (from `android/`):
+
+```sh
+./gradlew lintDebug testDebugUnitTest koverVerifyDebug
+./gradlew connectedDebugAndroidTest    # needs a phone or an emulator
+```
+
+CI builds the device tests but does not run them, so run them yourself after
+touching a screen or the cache.
 
 Coverage below 90% fails CI. Every behaviour change comes with a test.
 

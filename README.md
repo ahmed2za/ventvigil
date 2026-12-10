@@ -14,18 +14,24 @@ never relies on colour alone.
 
 ![The dashboard: a floor plan with one room poor, one bad, one fair, two good and one without signal, the alert list, and the selected room's readings](docs/screenshot.png)
 
+The Android app shows the same rooms and alerts on a phone. It keeps the last
+state it saw, so it still opens without a connection.
+
+<img src="docs/android.png" width="600" alt="The Android app: the room list with three open alerts, and the kitchen's readings">
+
 ## Status
 
-| Part                                                      | State                                                                                                            |
-| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Go backend: MQTT ingest, alerts, REST API, live WebSocket | Working, tested                                                                                                  |
-| Web dashboard (React, TypeScript)                         | Working, tested                                                                                                  |
-| Device simulator (stands in for the hardware)             | Working                                                                                                          |
-| Docker Compose deployment                                 | Working                                                                                                          |
-| Device identity with mutual TLS                           | Planned ([ADR 0003](docs/adr/0003-device-identity-mtls.md))                                                      |
-| ESP32 firmware                                            | Planned                                                                                                          |
-| Android app with push alerts                              | Planned ([ADR 0008](docs/adr/0008-android-architecture.md), [0009](docs/adr/0009-android-push-notifications.md)) |
-| Signed OTA updates with staged rollout                    | Planned ([ADR 0005](docs/adr/0005-signed-ota-staged-rollout.md))                                                 |
+| Part                                                                | State                                                                                                            |
+| ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Go backend: MQTT ingest, alerts, REST API, live WebSocket           | Working, tested                                                                                                  |
+| Web dashboard (React, TypeScript)                                   | Working, tested                                                                                                  |
+| Device simulator (stands in for the hardware)                       | Working                                                                                                          |
+| Docker Compose deployment                                           | Working                                                                                                          |
+| Device identity with mutual TLS                                     | Planned ([ADR 0003](docs/adr/0003-device-identity-mtls.md))                                                      |
+| Android app (Kotlin, Compose): live rooms and alerts, works offline | Working, tested                                                                                                  |
+| ESP32 firmware                                                      | Planned                                                                                                          |
+| Push alerts and BLE pairing in the app                              | Planned ([ADR 0008](docs/adr/0008-android-architecture.md), [0009](docs/adr/0009-android-push-notifications.md)) |
+| Signed OTA updates with staged rollout                              | Planned ([ADR 0005](docs/adr/0005-signed-ota-staged-rollout.md))                                                 |
 
 The project is built simulation-first ([ADR 0007](docs/adr/0007-simulation-first.md)):
 the simulator speaks the same MQTT contract a real device will.
@@ -39,6 +45,7 @@ flowchart LR
   be --> pg[(PostgreSQL)]
   be -- REST + WebSocket --> ng[nginx]
   ng --> web[Web dashboard]
+  ng --> app[Android app]
 ```
 
 The backend follows ports and adapters
@@ -90,13 +97,34 @@ npm ci
 npm run dev             # http://127.0.0.1:5173, proxies /api to the backend
 ```
 
+### The Android app
+
+Open `android/` in Android Studio, or with the stack running and an emulator
+started:
+
+```sh
+cd android
+./gradlew installDebug
+```
+
+The emulator reaches your machine at `10.0.2.2`, which is the default. For a
+phone on USB, forward the port and build for that address instead:
+
+```sh
+adb reverse tcp:8000 tcp:8000
+./gradlew installDebug -Pventvigil.server=http://127.0.0.1:8000
+```
+
 ## Tests
 
-|         | Command                                                           | Coverage                    |
-| ------- | ----------------------------------------------------------------- | --------------------------- |
-| Backend | `cd backend && go test -race -p 1 -coverpkg=./internal/... ./...` | 92% (CI gate: 90%)          |
-| Web     | `cd web && npm run coverage`                                      | 98% on logic (CI gate: 90%) |
+|         | Command                                                           | Coverage                     |
+| ------- | ----------------------------------------------------------------- | ---------------------------- |
+| Backend | `cd backend && go test -race -p 1 -coverpkg=./internal/... ./...` | 92% (CI gate: 90%)           |
+| Web     | `cd web && npm run coverage`                                      | 98% on logic (CI gate: 90%)  |
+| Android | `cd android && ./gradlew testDebugUnitTest koverVerifyDebug`      | 100% on logic (CI gate: 90%) |
 
+The Android logic is tested on the JVM, against a fake server; the screens and
+the Room cache have tests that run on a device.
 The Postgres and MQTT adapter tests run against real services in CI.
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the full list of checks.
 
@@ -111,6 +139,7 @@ backend/          Go service and device simulator
     adapter/      postgres, mqtt, httpapi, argon2id, metrics
     app/          configuration and wiring
 web/              React dashboard, nginx config
+android/          Kotlin app
 deploy/           broker configuration
 docs/
   adr/            architecture decisions

@@ -17,6 +17,8 @@ reply within a week.
   and strictly decoded.
 - The web app is served with a strict Content Security Policy (`'self'` only,
   no inline script or style) and `frame-ancestors 'none'`.
+- The Android app talks plain HTTP only in debug builds, and only to a local
+  server. Its session token is left out of backups and phone-to-phone transfers.
 - Containers run as non-root: distroless for the backend, unprivileged nginx
   for the web app. Postgres and the MQTT broker are not published to the host.
 - No secrets in the repository; `.env.example` holds placeholders only.
@@ -34,5 +36,7 @@ These are deliberate for the current stage and tracked in the ADRs:
 - **No TLS on the web port.** Put a TLS-terminating proxy in front before
   exposing it beyond the local machine.
 - **Push notifications are not wired.** The backend logs alerts instead (ADR 0009).
+- **The Android session token is not encrypted at rest.** It sits in the app's
+  private storage, so reading it takes a rooted phone.
 - **One owner account**, created from environment variables at start-up.
 - **ESLint stays on 9.x** until `eslint-plugin-jsx-a11y` supports ESLint 10.

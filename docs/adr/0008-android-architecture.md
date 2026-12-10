@@ -1,6 +1,6 @@
 # 8. Android: Kotlin, Compose, a manual container and an offline cache
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-08
 
 ## Context
