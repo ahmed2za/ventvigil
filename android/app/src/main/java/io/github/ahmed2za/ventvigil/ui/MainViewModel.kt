@@ -8,6 +8,7 @@ import io.github.ahmed2za.ventvigil.domain.Action
 import io.github.ahmed2za.ventvigil.domain.UiState
 import io.github.ahmed2za.ventvigil.domain.reduce
 import java.io.IOException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -17,6 +18,8 @@ import kotlinx.coroutines.launch
 class MainViewModel(private val repository: Repository) : ViewModel() {
     private val mutableState = MutableStateFlow(UiState(signedIn = repository.session.value != null))
     val state: StateFlow<UiState> = mutableState
+
+    private var historyJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -45,6 +48,18 @@ class MainViewModel(private val repository: Repository) : ViewModel() {
                 dispatch(Action.SignInFailed(e.message ?: "Sign-in failed."))
             } catch (_: IOException) {
                 dispatch(Action.SignInFailed("Cannot reach the server. Check your connection."))
+            }
+        }
+    }
+
+    fun loadHistory(device: String) {
+        historyJob?.cancel()
+        dispatch(Action.HistoryRequested(device))
+        historyJob = viewModelScope.launch {
+            try {
+                dispatch(Action.HistoryLoaded(device, repository.history(device)))
+            } catch (_: IOException) {
+                dispatch(Action.HistoryFailed(device))
             }
         }
     }

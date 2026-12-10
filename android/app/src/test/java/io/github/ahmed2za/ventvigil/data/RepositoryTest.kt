@@ -5,11 +5,14 @@ import io.github.ahmed2za.ventvigil.domain.Connection
 import io.github.ahmed2za.ventvigil.domain.Level
 import io.github.ahmed2za.ventvigil.domain.LiveEvent
 import io.github.ahmed2za.ventvigil.domain.Overview
+import io.github.ahmed2za.ventvigil.domain.Reading
 import io.github.ahmed2za.ventvigil.domain.Session
 import io.github.ahmed2za.ventvigil.domain.after
 import io.github.ahmed2za.ventvigil.home
 import io.github.ahmed2za.ventvigil.reading
 import java.io.IOException
+import java.time.Duration
+import java.time.Instant
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
@@ -131,6 +134,20 @@ class RepositoryTest {
         val (connecting, live, offline) = listOf(Connection.CONNECTING, Connection.LIVE, Connection.OFFLINE)
         assertEquals(listOf(connecting, live, offline, connecting, live), seen)
         assertEquals(home(device()), cache.overview.first())
+    }
+
+    @Test
+    fun `asks for a day of history`() = run {
+        respond(200, """{"readings": [${Json.encodeToString(reading())}]}""")
+        assertEquals(listOf(reading()), repository.history("vv-1"))
+        val url = server.takeRequest().url
+        assertEquals("/api/v1/devices/vv-1/readings", url.encodedPath)
+        val (from, to) = listOf("from", "to").map { Instant.parse(url.queryParameter(it)) }
+        assertEquals(Duration.ofHours(24), Duration.between(from, to))
+        assertEquals(0, to.nano)
+
+        sessions.save(null)
+        assertEquals(emptyList<Reading>(), repository.history("vv-1"))
     }
 
     @Test

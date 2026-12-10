@@ -1,40 +1,57 @@
 package io.github.ahmed2za.ventvigil.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.ahmed2za.ventvigil.domain.Connection
+import io.github.ahmed2za.ventvigil.domain.History
 import io.github.ahmed2za.ventvigil.domain.HomeRoom
 import io.github.ahmed2za.ventvigil.domain.Metric
-import io.github.ahmed2za.ventvigil.domain.Overview
 import io.github.ahmed2za.ventvigil.domain.Reading
-import io.github.ahmed2za.ventvigil.domain.RoomLevel
+import io.github.ahmed2za.ventvigil.domain.UiState
 import io.github.ahmed2za.ventvigil.domain.Value
 import io.github.ahmed2za.ventvigil.domain.age
+import io.github.ahmed2za.ventvigil.domain.historyOf
 import io.github.ahmed2za.ventvigil.domain.instant
 import io.github.ahmed2za.ventvigil.domain.message
 import io.github.ahmed2za.ventvigil.domain.number
 import io.github.ahmed2za.ventvigil.domain.roomOf
 import io.github.ahmed2za.ventvigil.domain.status
+import java.time.Instant
 
 @Composable
-fun RoomScreen(home: Overview, room: HomeRoom, onBack: () -> Unit) {
+fun RoomScreen(state: UiState, room: HomeRoom, onLoadHistory: (device: String) -> Unit, onBack: () -> Unit) {
+    val home = state.overview
     val status = home.status(room)
+    val now by rememberNow()
+    val device = status.device?.id
+    // Loads again after a reconnection, to fill in what was missed.
+    LaunchedEffect(device, state.connection == Connection.LIVE) {
+        if (device != null) onLoadHistory(device)
+    }
     Scaffold { insets ->
         Column(
             Modifier
@@ -53,10 +70,11 @@ fun RoomScreen(home: Overview, room: HomeRoom, onBack: () -> Unit) {
             }
             val latest = status.device?.latest
             when {
-                latest != null -> Readings(latest, status.device.id)
+                latest != null -> Readings(latest, status.device.id, now)
                 status.device != null -> Note("This sensor has not reported yet.")
                 else -> Note("No sensor in this room yet.")
             }
+            if (device != null) HistorySection(state.historyOf(device), now)
             val alerts = home.alerts.filter { home.roomOf(it) == room }
             if (alerts.isNotEmpty()) {
                 SectionTitle("Open alerts")
@@ -67,8 +85,7 @@ fun RoomScreen(home: Overview, room: HomeRoom, onBack: () -> Unit) {
 }
 
 @Composable
-private fun Readings(reading: Reading, device: String) {
-    val now by rememberNow()
+private fun Readings(reading: Reading, device: String, now: Instant) {
     reading.values[Metric.CO2]?.let { co2 ->
         Row(
             Modifier.padding(top = 16.dp, bottom = 16.dp).semantics(mergeDescendants = true) {},
@@ -87,6 +104,27 @@ private fun Readings(reading: Reading, device: String) {
 }
 
 @Composable
+private fun HistorySection(history: History?, now: Instant) {
+    var metric by rememberSaveable { mutableStateOf(Metric.CO2) }
+    SectionTitle("Last 24 hours")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (option in Metric.entries) {
+            FilterChip(
+                selected = option == metric,
+                onClick = { metric = option },
+                label = { Text(option.label) },
+            )
+        }
+    }
+    val readings = history?.readings
+    when {
+        readings != null -> HistoryChart(readings, metric, now)
+        history?.failed == true -> Note("History needs a connection.")
+        else -> Note("Loading history...")
+    }
+}
+
+@Composable
 private fun MetricRow(metric: Metric, value: Value) {
     Row(
         Modifier.fillMaxWidth().padding(vertical = 12.dp).semantics(mergeDescendants = true) {},
@@ -94,8 +132,7 @@ private fun MetricRow(metric: Metric, value: Value) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(metric.label)
-            val level = RoomLevel.valueOf(value.level.name)
-            Text(value.label, color = level.color, fontSize = 13.sp)
+            Text(value.label, color = value.level.color, fontSize = 13.sp)
         }
         Text(metric.number(value.value), fontFamily = Mono, fontSize = 22.sp)
         Text(" ${metric.unit}", color = Ink2)

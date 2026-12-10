@@ -14,6 +14,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.ahmed2za.ventvigil.domain.Level
 import io.github.ahmed2za.ventvigil.domain.RoomLevel
 
 // The dashboard's drawing colours (web/src/styles/tokens.css).
@@ -35,6 +36,8 @@ val RoomLevel.color: Color
         else -> Ink2
     }
 
+val Level.color: Color get() = RoomLevel.valueOf(name).color
+
 val Mono = FontFamily.Monospace
 val Caps = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
 
@@ -45,6 +48,8 @@ fun VentVigilTheme(content: @Composable () -> Unit) {
         colorScheme = lightColorScheme(
             primary = Ink,
             onPrimary = Paper,
+            secondaryContainer = Ink,
+            onSecondaryContainer = Paper,
             background = Paper,
             onBackground = Ink,
             surface = Paper,

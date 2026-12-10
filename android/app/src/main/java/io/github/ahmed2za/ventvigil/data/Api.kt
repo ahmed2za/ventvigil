@@ -2,8 +2,10 @@ package io.github.ahmed2za.ventvigil.data
 
 import io.github.ahmed2za.ventvigil.domain.LiveEvent
 import io.github.ahmed2za.ventvigil.domain.Overview
+import io.github.ahmed2za.ventvigil.domain.Reading
 import io.github.ahmed2za.ventvigil.domain.Session
 import java.io.IOException
+import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
@@ -11,6 +13,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -33,6 +36,9 @@ sealed interface LiveMessage {
 private data class Credentials(val email: String, val password: String)
 
 @Serializable
+private data class HistoryBody(val readings: List<Reading>)
+
+@Serializable
 private data class ErrorBody(val error: String)
 
 class Api(private val server: String, private val client: OkHttpClient) {
@@ -50,6 +56,12 @@ class Api(private val server: String, private val client: OkHttpClient) {
     }
 
     suspend fun overview(token: String): Overview = decode(call(request("overview", token)))
+
+    suspend fun history(token: String, device: String, from: Instant, to: Instant): List<Reading> {
+        val body = call(request("devices/$device/readings?from=$from&to=$to", token))
+        // A day can be thousands of readings, too many to parse on the main thread.
+        return withContext(Dispatchers.Default) { decode<HistoryBody>(body).readings }
+    }
 
     /** Opens the event stream. The flow fails with an IOException when the connection ends. */
     fun events(token: String): Flow<LiveMessage> = callbackFlow {

@@ -34,7 +34,7 @@ fun MainScreen(viewModel: MainViewModel) {
         composable<RoomRoute> { entry ->
             val id = entry.toRoute<RoomRoute>().id
             state.overview.rooms.find { it.id == id }?.let { room ->
-                RoomScreen(state.overview, room, onBack = { nav.popBackStack() })
+                RoomScreen(state, room, viewModel::loadHistory, onBack = { nav.popBackStack() })
             }
         }
     }

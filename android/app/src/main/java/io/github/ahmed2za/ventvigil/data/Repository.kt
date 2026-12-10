@@ -3,8 +3,11 @@ package io.github.ahmed2za.ventvigil.data
 import io.github.ahmed2za.ventvigil.domain.Connection
 import io.github.ahmed2za.ventvigil.domain.LiveEvent
 import io.github.ahmed2za.ventvigil.domain.Overview
+import io.github.ahmed2za.ventvigil.domain.Reading
 import io.github.ahmed2za.ventvigil.domain.Session
 import java.io.IOException
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,6 +45,14 @@ class Repository(
         } catch (_: IOException) {
             // Signed out on this phone either way; the server expires the token.
         }
+    }
+
+    /** The device's last 24 hours, oldest first. */
+    suspend fun history(device: String): List<Reading> {
+        val token = session.value?.token ?: return emptyList()
+        // The API takes whole seconds.
+        val now = Instant.now().truncatedTo(ChronoUnit.SECONDS)
+        return api.history(token, device, now.minus(1, ChronoUnit.DAYS), now)
     }
 
     /** Keeps the cache in step with the server while collected, reconnecting as needed. */
