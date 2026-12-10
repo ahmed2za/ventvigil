@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 	"sort"
 	"time"
 
@@ -18,7 +20,8 @@ type memStore struct {
 	devices  map[domain.DeviceID]domain.Device
 	readings map[domain.DeviceID]map[uint64]domain.Reading
 	alerts   []domain.Alert
-	failOn   string // name of a method that returns errBoom
+	push     map[string]string // session id to phone
+	failOn   string            // name of a method that returns errBoom
 }
 
 var errBoom = errors.New("boom")
@@ -26,7 +29,7 @@ var errBoom = errors.New("boom")
 func newStore(devices ...domain.Device) *memStore {
 	s := &memStore{
 		devices: map[domain.DeviceID]domain.Device{}, readings: map[domain.DeviceID]map[uint64]domain.Reading{},
-		sessions: map[string]domain.Session{},
+		sessions: map[string]domain.Session{}, push: map[string]string{},
 	}
 	for _, d := range devices {
 		s.devices[d.ID] = d
@@ -52,6 +55,9 @@ func (s *memStore) clone() *memStore {
 	for k, v := range s.sessions {
 		c.sessions[k] = v
 	}
+	for k, v := range s.push {
+		c.push[k] = v
+	}
 	c.failOn = s.failOn
 	return c
 }
@@ -65,12 +71,13 @@ func (s *memStore) Do(_ context.Context, fn func(domain.Tx) error) error {
 	return nil
 }
 
-func (s *memStore) Devices() domain.DeviceRepository   { return s }
-func (s *memStore) Rooms() domain.RoomRepository       { return roomRepo{s} }
-func (s *memStore) Owners() domain.OwnerRepository     { return ownerRepo{s} }
-func (s *memStore) Sessions() domain.SessionRepository { return sessionRepo{s} }
-func (s *memStore) Readings() domain.ReadingRepository { return readingRepo{s} }
-func (s *memStore) Alerts() domain.AlertRepository     { return alertRepo{s} }
+func (s *memStore) Devices() domain.DeviceRepository       { return s }
+func (s *memStore) Rooms() domain.RoomRepository           { return roomRepo{s} }
+func (s *memStore) Owners() domain.OwnerRepository         { return ownerRepo{s} }
+func (s *memStore) Sessions() domain.SessionRepository     { return sessionRepo{s} }
+func (s *memStore) PushTokens() domain.PushTokenRepository { return pushRepo{s} }
+func (s *memStore) Readings() domain.ReadingRepository     { return readingRepo{s} }
+func (s *memStore) Alerts() domain.AlertRepository         { return alertRepo{s} }
 
 func (s *memStore) fail(name string) error {
 	if s.failOn == name {
@@ -264,6 +271,25 @@ func (r sessionRepo) Delete(_ context.Context, id string) error {
 	return nil
 }
 
+type pushRepo struct{ s *memStore }
+
+func (r pushRepo) Set(_ context.Context, sessionID, token string) error {
+	r.s.push[sessionID] = token
+	return nil
+}
+
+func (r pushRepo) ListActive(context.Context, time.Time) ([]string, error) {
+	if err := r.s.fail("ListPush"); err != nil {
+		return nil, err
+	}
+	return slices.Sorted(maps.Values(r.s.push)), nil
+}
+
+func (r pushRepo) Delete(_ context.Context, token string) error {
+	maps.DeleteFunc(r.s.push, func(_, t string) bool { return t == token })
+	return nil
+}
+
 // plainHasher stands in for Argon2id: the services only need Hash and Verify to agree.
 type plainHasher struct{ err error }
 
@@ -309,14 +335,14 @@ func (r alertRepo) ListOpen(context.Context) ([]domain.Alert, error) {
 
 type recorder struct {
 	events    []domain.Event
-	notified  []domain.Alert
+	notified  []domain.Event
 	notifyErr error
 }
 
 func (r *recorder) Publish(e domain.Event) { r.events = append(r.events, e) }
 
-func (r *recorder) Notify(_ context.Context, a domain.Alert) error {
-	r.notified = append(r.notified, a)
+func (r *recorder) Notify(_ context.Context, e domain.Event) error {
+	r.notified = append(r.notified, e)
 	return r.notifyErr
 }
 

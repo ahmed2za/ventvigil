@@ -16,6 +16,23 @@ import (
 	"github.com/ahmed2za/ventvigil/backend/internal/domain"
 )
 
+func TestBuildWithFirebaseKey(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	cfg := Config{DatabaseURL: "postgres://127.0.0.1/unused", FirebaseKey: "not a key"}
+	if _, err := Build(context.Background(), cfg, log); err == nil || !strings.Contains(err.Error(), "VENTVIGIL_FIREBASE_KEY") {
+		t.Fatalf("bad key: %v", err)
+	}
+	cfg.FirebaseKey = `{"project_id":"home","client_email":"push@home.test","private_key":"pem","token_uri":"https://example.test/token"}`
+	c, err := Build(context.Background(), cfg, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Pool.Close()
+	if c.push == nil {
+		t.Fatal("push stayed off")
+	}
+}
+
 // TestAPIEndToEnd wires the real container to a real database and drives it
 // through HTTP: sign in, register a room and a device, ingest, read back.
 func TestAPIEndToEnd(t *testing.T) {
@@ -86,6 +103,7 @@ func TestAPIEndToEnd(t *testing.T) {
 	if hist := string(call("GET", "/api/v1/devices/vv-a1b2c3d4e5f6/readings?from="+from+"&to="+to, tok, "", 200)); !strings.Contains(hist, `"seq":1`) {
 		t.Fatalf("history: %s", hist)
 	}
+	call("PUT", "/api/v1/sessions/push-token", tok, `{"token":"phone"}`, 204)
 	call("DELETE", "/api/v1/sessions", tok, "", 204)
 	call("GET", "/api/v1/overview", tok, "", 401)
 }

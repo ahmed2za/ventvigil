@@ -20,6 +20,7 @@ type Config struct {
 	LogLevel        slog.Level
 	OwnerEmail      string // optional: bootstrap the first owner account
 	OwnerPassword   string
+	FirebaseKey     string // optional: service-account JSON that turns push on
 }
 
 // LoadConfig reads VENTVIGIL_* variables through getenv (os.Getenv in main).
@@ -31,6 +32,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		HTTPAddr:      or(getenv("VENTVIGIL_HTTP_ADDR"), ":8080"),
 		OwnerEmail:    getenv("VENTVIGIL_OWNER_EMAIL"),
 		OwnerPassword: getenv("VENTVIGIL_OWNER_PASSWORD"),
+		FirebaseKey:   getenv("VENTVIGIL_FIREBASE_KEY"),
 	}
 	var errs []error
 	if c.DatabaseURL == "" {

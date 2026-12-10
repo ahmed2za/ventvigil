@@ -12,6 +12,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/ahmed2za/ventvigil/backend/internal/adapter/argon2id"
+	"github.com/ahmed2za/ventvigil/backend/internal/adapter/fcm"
 	"github.com/ahmed2za/ventvigil/backend/internal/adapter/httpapi"
 	"github.com/ahmed2za/ventvigil/backend/internal/adapter/metrics"
 	"github.com/ahmed2za/ventvigil/backend/internal/adapter/mqtt"
@@ -30,6 +31,7 @@ type Container struct {
 	Auth       *service.Auth
 	HTTP       http.Handler
 	subscriber *mqtt.Subscriber
+	push       *service.Push // nil when push is off
 }
 
 func Build(ctx context.Context, cfg Config, log *slog.Logger) (*Container, error) {
@@ -42,8 +44,17 @@ func Build(ctx context.Context, cfg Config, log *slog.Logger) (*Container, error
 	hub := httpapi.NewHub(m.LiveClients)
 	now := time.Now
 
-	// shortcut: push is a no-op until the Android app registers FCM tokens (ADR 9).
-	notifier := logNotifier{log}
+	var notifier domain.Notifier = logNotifier{log}
+	var push *service.Push
+	if cfg.FirebaseKey != "" {
+		sender, err := fcm.New(cfg.FirebaseKey, httpapi.EncodeEvent)
+		if err != nil {
+			pool.Close()
+			return nil, fmt.Errorf("VENTVIGIL_FIREBASE_KEY: %w", err)
+		}
+		push = service.NewPush(store, sender, now, log)
+		notifier = push
+	}
 	events := countingPublisher{hub, m}
 	ingest := service.NewIngest(store, events, notifier, domain.DefaultThresholds(), cfg.PublishInterval, now, log)
 	catalog := service.NewCatalog(store, cfg.PublishInterval, now)
@@ -59,6 +70,7 @@ func Build(ctx context.Context, cfg Config, log *slog.Logger) (*Container, error
 			Metrics: m, Log: log, TrustProxy: cfg.TrustProxy,
 		}),
 		subscriber: mqtt.NewSubscriber(ingest, log, m.Readings),
+		push:       push,
 	}, nil
 }
 
@@ -93,6 +105,12 @@ func (c *Container) Run(ctx context.Context) error {
 		defer cancel()
 		return srv.Shutdown(stop)
 	})
+	if c.push != nil {
+		g.Go(func() error {
+			c.push.Run(ctx)
+			return nil
+		})
+	}
 	g.Go(func() error {
 		return c.subscriber.Run(ctx, mqtt.Config{URL: c.cfg.MQTTURL, ClientID: c.cfg.MQTTClientID})
 	})
@@ -117,7 +135,8 @@ func (c *Container) Run(ctx context.Context) error {
 
 type logNotifier struct{ log *slog.Logger }
 
-func (n logNotifier) Notify(_ context.Context, a domain.Alert) error {
+func (n logNotifier) Notify(_ context.Context, e domain.Event) error {
+	a := e.Alert
 	n.log.Info("alert changed (push disabled)", "device", a.Device, "metric", a.Metric, "open", a.IsOpen())
 	return nil
 }

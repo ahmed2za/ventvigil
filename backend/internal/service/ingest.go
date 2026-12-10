@@ -180,7 +180,7 @@ func (s *Ingest) apply(ctx context.Context, tx domain.Tx, tr domain.Transition, 
 func (s *Ingest) emit(ctx context.Context, events []domain.Event) {
 	for _, e := range events {
 		s.events.Publish(e)
-		if err := s.notifier.Notify(ctx, *e.Alert); err != nil && !errors.Is(err, context.Canceled) {
+		if err := s.notifier.Notify(ctx, e); err != nil && !errors.Is(err, context.Canceled) {
 			s.log.Warn("push notification failed", "device", e.Alert.Device, "metric", e.Alert.Metric, "err", err)
 		}
 	}

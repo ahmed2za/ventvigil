@@ -15,4 +15,6 @@ var (
 	ErrUnauthorized     = errors.New("unauthorized")
 	ErrRateLimited      = errors.New("too many attempts")
 	ErrInvalidRange     = errors.New("invalid time range")
+	ErrInvalidPushToken = errors.New("invalid push token")
+	ErrPushTokenGone    = errors.New("push token no longer registered")
 )

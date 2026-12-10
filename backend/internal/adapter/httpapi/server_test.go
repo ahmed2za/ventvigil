@@ -48,6 +48,13 @@ func (f *fakeSessions) Authenticate(_ context.Context, t string) (int64, error) 
 
 func (f *fakeSessions) SignOut(context.Context, string) error { return nil }
 
+func (f *fakeSessions) RegisterPush(_ context.Context, _, pushToken string) error {
+	if pushToken != "phone" {
+		return domain.ErrInvalidPushToken
+	}
+	return nil
+}
+
 type fakeCatalog struct{ err error }
 
 func (f fakeCatalog) CreateRoom(_ context.Context, id, name string) (domain.Room, error) {
@@ -161,6 +168,18 @@ func TestAuthRequired(t *testing.T) {
 	}
 	if rec := e.do("DELETE", "/api/v1/sessions", "", true); rec.Code != 204 {
 		t.Fatalf("sign out %d", rec.Code)
+	}
+}
+
+func TestRegisterPush(t *testing.T) {
+	e := newEnv(t, nil, nil)
+	for body, want := range map[string]int{`{"token":"phone"}`: 204, `{"token":""}`: 400, `nope`: 400} {
+		if rec := e.do("PUT", "/api/v1/sessions/push-token", body, true); rec.Code != want {
+			t.Errorf("%s: %d", body, rec.Code)
+		}
+	}
+	if rec := e.do("PUT", "/api/v1/sessions/push-token", `{"token":"phone"}`, false); rec.Code != 401 {
+		t.Errorf("without a session: %d", rec.Code)
 	}
 }
 

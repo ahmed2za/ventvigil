@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -189,6 +190,58 @@ func TestRoomsDevicesOwnersSessions(t *testing.T) {
 	}
 }
 
+func TestPushTokens(t *testing.T) {
+	_, store := setup(t)
+	ctx := context.Background()
+	list := func() (tokens []string) {
+		t.Helper()
+		if err := store.Do(ctx, func(tx domain.Tx) (err error) {
+			tokens, err = tx.PushTokens().ListActive(ctx, t0)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return tokens
+	}
+	err := store.Do(ctx, func(tx domain.Tx) error {
+		o, err := tx.Owners().Create(ctx, "owner@example.com", "hash")
+		if err != nil {
+			return err
+		}
+		for id, expires := range map[string]time.Time{"a": t0.Add(time.Hour), "b": t0.Add(time.Hour), "expired": t0} {
+			if err := tx.Sessions().Create(ctx, domain.Session{ID: id, SecretHash: make([]byte, 32), OwnerID: o.ID, ExpiresAt: expires}); err != nil {
+				return err
+			}
+		}
+		for _, set := range [][2]string{{"a", "first"}, {"a", "second"}, {"b", "third"}, {"expired", "old"}} {
+			if err := tx.PushTokens().Set(ctx, set[0], set[1]); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := list(); !slices.Equal(got, []string{"second", "third"}) {
+		t.Fatalf("after set: %v", got)
+	}
+
+	// The phone of session a signs in again as session b.
+	err = store.Do(ctx, func(tx domain.Tx) error { return tx.PushTokens().Set(ctx, "b", "second") })
+	if got := list(); err != nil || !slices.Equal(got, []string{"second"}) {
+		t.Fatalf("after moving: %v %v", got, err)
+	}
+	err = store.Do(ctx, func(tx domain.Tx) error { return tx.Sessions().Delete(ctx, "b") })
+	if got := list(); err != nil || len(got) != 0 {
+		t.Fatalf("after sign-out: %v %v", got, err)
+	}
+	err = store.Do(ctx, func(tx domain.Tx) error { return tx.PushTokens().Set(ctx, "b", "second") })
+	if !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("token for a missing session: %v", err)
+	}
+}
+
 func TestDeviceInUnknownRoom(t *testing.T) {
 	_, store := setup(t)
 	ctx := context.Background()
@@ -313,4 +366,4 @@ func (nopEvents) Publish(domain.Event) {}
 
 type nopNotifier struct{}
 
-func (nopNotifier) Notify(context.Context, domain.Alert) error { return nil }
+func (nopNotifier) Notify(context.Context, domain.Event) error { return nil }

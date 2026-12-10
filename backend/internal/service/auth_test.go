@@ -138,6 +138,27 @@ func TestAuthenticateRejects(t *testing.T) {
 	}
 }
 
+func TestRegisterPush(t *testing.T) {
+	a, store, _ := newAuth(t)
+	ctx := context.Background()
+	token, _, err := a.SignIn(ctx, email, password, "ip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _, _ := strings.Cut(token, ".")
+	if err := a.RegisterPush(ctx, token, "phone"); err != nil || store.push[id] != "phone" {
+		t.Fatalf("%v %v", store.push, err)
+	}
+	for _, bad := range []string{"", strings.Repeat("x", domain.MaxPushToken+1)} {
+		if err := a.RegisterPush(ctx, token, bad); !errors.Is(err, domain.ErrInvalidPushToken) {
+			t.Errorf("%d characters: %v", len(bad), err)
+		}
+	}
+	if err := a.RegisterPush(ctx, "bad", "phone"); !errors.Is(err, domain.ErrUnauthorized) {
+		t.Errorf("bad session: %v", err)
+	}
+}
+
 func TestSignInStoreErrors(t *testing.T) {
 	for _, method := range []string{"ByEmail", "CreateSession"} {
 		a, store, _ := newAuth(t)

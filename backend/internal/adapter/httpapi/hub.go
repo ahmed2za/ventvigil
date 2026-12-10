@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"encoding/json"
 	"sync"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -25,7 +24,7 @@ func NewHub(gauge prometheus.Gauge) *Hub {
 }
 
 func (h *Hub) Publish(e domain.Event) {
-	msg, err := json.Marshal(toEvent(e))
+	msg, err := EncodeEvent(e)
 	if err != nil {
 		return // eventJSON has no types json cannot encode
 	}

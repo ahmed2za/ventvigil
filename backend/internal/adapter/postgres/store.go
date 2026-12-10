@@ -27,12 +27,13 @@ func (s *Store) Ping(ctx context.Context) error { return s.pool.Ping(ctx) }
 
 type repos struct{ tx pgx.Tx }
 
-func (r repos) Rooms() domain.RoomRepository       { return rooms(r) }
-func (r repos) Owners() domain.OwnerRepository     { return owners(r) }
-func (r repos) Sessions() domain.SessionRepository { return sessions(r) }
-func (r repos) Devices() domain.DeviceRepository   { return devices(r) }
-func (r repos) Readings() domain.ReadingRepository { return readings(r) }
-func (r repos) Alerts() domain.AlertRepository     { return alerts(r) }
+func (r repos) Rooms() domain.RoomRepository           { return rooms(r) }
+func (r repos) Owners() domain.OwnerRepository         { return owners(r) }
+func (r repos) Sessions() domain.SessionRepository     { return sessions(r) }
+func (r repos) PushTokens() domain.PushTokenRepository { return pushTokens(r) }
+func (r repos) Devices() domain.DeviceRepository       { return devices(r) }
+func (r repos) Readings() domain.ReadingRepository     { return readings(r) }
+func (r repos) Alerts() domain.AlertRepository         { return alerts(r) }
 
 // mapErr turns constraint violations into domain errors.
 func mapErr(err error) error {
@@ -100,6 +101,32 @@ func (r sessions) Get(ctx context.Context, id string) (domain.Session, error) {
 
 func (r sessions) Delete(ctx context.Context, id string) error {
 	_, err := r.tx.Exec(ctx, `DELETE FROM sessions WHERE id = $1`, id)
+	return err
+}
+
+type pushTokens repos
+
+func (r pushTokens) Set(ctx context.Context, sessionID, token string) error {
+	// The phone may have held this token in an earlier session.
+	if err := r.Delete(ctx, token); err != nil {
+		return err
+	}
+	_, err := r.tx.Exec(ctx, `INSERT INTO push_tokens (session_id, token) VALUES ($1, $2)
+		ON CONFLICT (session_id) DO UPDATE SET token = excluded.token`, sessionID, token)
+	return mapErr(err)
+}
+
+func (r pushTokens) ListActive(ctx context.Context, now time.Time) ([]string, error) {
+	rows, err := r.tx.Query(ctx, `SELECT p.token FROM push_tokens p JOIN sessions s ON s.id = p.session_id
+		WHERE s.expires_at > $1 ORDER BY p.token`, now)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+func (r pushTokens) Delete(ctx context.Context, token string) error {
+	_, err := r.tx.Exec(ctx, `DELETE FROM push_tokens WHERE token = $1`, token)
 	return err
 }
 

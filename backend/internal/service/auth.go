@@ -130,6 +130,18 @@ func (a *Auth) SignOut(ctx context.Context, token string) error {
 	return a.uow.Do(ctx, func(tx domain.Tx) error { return tx.Sessions().Delete(ctx, id) })
 }
 
+// RegisterPush sends alerts for this session to the phone with pushToken.
+func (a *Auth) RegisterPush(ctx context.Context, token, pushToken string) error {
+	if pushToken == "" || len(pushToken) > domain.MaxPushToken {
+		return domain.ErrInvalidPushToken
+	}
+	if _, err := a.Authenticate(ctx, token); err != nil {
+		return err
+	}
+	id, _, _ := strings.Cut(token, ".")
+	return a.uow.Do(ctx, func(tx domain.Tx) error { return tx.PushTokens().Set(ctx, id, pushToken) })
+}
+
 func (a *Auth) lookup(ctx context.Context, token string) (domain.Session, string, error) {
 	id, secret, ok := strings.Cut(token, ".")
 	enc := base64.RawURLEncoding

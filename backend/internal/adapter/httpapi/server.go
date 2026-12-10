@@ -25,6 +25,7 @@ type Sessions interface {
 	SignIn(ctx context.Context, email, password, client string) (string, time.Time, error)
 	Authenticate(ctx context.Context, token string) (int64, error)
 	SignOut(ctx context.Context, token string) error
+	RegisterPush(ctx context.Context, token, pushToken string) error
 }
 
 type Catalog interface {
@@ -66,6 +67,7 @@ func New(d Deps) http.Handler {
 	mux.Handle("GET /metrics", promhttp.HandlerFor(d.Metrics.Registry, promhttp.HandlerOpts{}))
 	mux.HandleFunc("POST /api/v1/sessions", a.signIn)
 	mux.HandleFunc("DELETE /api/v1/sessions", a.auth(a.signOut))
+	mux.HandleFunc("PUT /api/v1/sessions/push-token", a.auth(a.registerPush))
 	mux.HandleFunc("GET /api/v1/overview", a.auth(a.overview))
 	mux.HandleFunc("GET /api/v1/devices/{id}/readings", a.auth(a.history))
 	mux.HandleFunc("POST /api/v1/rooms", a.auth(a.createRoom))
@@ -164,6 +166,20 @@ func (a api) signIn(w http.ResponseWriter, r *http.Request) {
 
 func (a api) signOut(w http.ResponseWriter, r *http.Request, token string) {
 	if err := a.Sessions.SignOut(r.Context(), token); err != nil {
+		a.fail(w, err)
+		return
+	}
+	w.WriteHeader(204)
+}
+
+func (a api) registerPush(w http.ResponseWriter, r *http.Request, token string) {
+	var body struct {
+		Token string `json:"token"`
+	}
+	if !a.decode(w, r, &body) {
+		return
+	}
+	if err := a.Sessions.RegisterPush(r.Context(), token, body.Token); err != nil {
 		a.fail(w, err)
 		return
 	}
@@ -314,7 +330,8 @@ func (a api) fail(w http.ResponseWriter, err error) {
 	status := 500
 	switch {
 	case errors.Is(err, domain.ErrInvalidDeviceID), errors.Is(err, domain.ErrInvalidRoom),
-		errors.Is(err, domain.ErrInvalidRange), errors.Is(err, domain.ErrInvalidOwner):
+		errors.Is(err, domain.ErrInvalidRange), errors.Is(err, domain.ErrInvalidOwner),
+		errors.Is(err, domain.ErrInvalidPushToken):
 		status = 400
 	case errors.Is(err, domain.ErrUnauthorized):
 		status = 401

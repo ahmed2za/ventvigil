@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/ahmed2za/ventvigil/backend/internal/domain"
@@ -109,6 +110,9 @@ type eventJSON struct {
 	Reading *readingJSON     `json:"reading,omitempty"`
 	Alert   *alertJSON       `json:"alert,omitempty"`
 }
+
+// EncodeEvent is the JSON of a live event. Push messages carry the same one.
+func EncodeEvent(e domain.Event) ([]byte, error) { return json.Marshal(toEvent(e)) }
 
 func toEvent(e domain.Event) eventJSON {
 	out := eventJSON{Type: e.Type}

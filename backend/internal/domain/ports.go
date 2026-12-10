@@ -42,6 +42,13 @@ type SessionRepository interface {
 	Delete(ctx context.Context, id string) error
 }
 
+// PushTokenRepository holds the phones that get alerts, one per session.
+type PushTokenRepository interface {
+	Set(ctx context.Context, sessionID, token string) error // ErrNotFound if the session is gone
+	ListActive(ctx context.Context, now time.Time) ([]string, error)
+	Delete(ctx context.Context, token string) error
+}
+
 // Tx is the set of repositories bound to one transaction.
 type Tx interface {
 	Rooms() RoomRepository
@@ -50,6 +57,7 @@ type Tx interface {
 	Alerts() AlertRepository
 	Owners() OwnerRepository
 	Sessions() SessionRepository
+	PushTokens() PushTokenRepository
 }
 
 // UnitOfWork runs fn in one transaction: committed if fn returns nil, rolled back otherwise.
@@ -70,7 +78,12 @@ type EventPublisher interface {
 
 // Notifier tells the owner's phone about an alert change.
 type Notifier interface {
-	Notify(ctx context.Context, a Alert) error
+	Notify(ctx context.Context, e Event) error
+}
+
+// PushSender delivers one alert event to one phone.
+type PushSender interface {
+	Send(ctx context.Context, token string, e Event) error // ErrPushTokenGone if the app was removed
 }
 
 type EventType string

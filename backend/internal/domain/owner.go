@@ -22,6 +22,9 @@ type Session struct {
 	ExpiresAt  time.Time
 }
 
+// MaxPushToken is several times the length of the tokens FCM hands out today.
+const MaxPushToken = 1024
+
 const (
 	MinPasswordLen = 12
 	maxPasswordLen = 256 // bounds hashing cost per request

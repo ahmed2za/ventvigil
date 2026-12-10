@@ -44,6 +44,7 @@ services:
       <<: *backend-env
       # Only nginx (web) sets X-Forwarded-For.
       VENTVIGIL_TRUST_PROXY: "true"
+      VENTVIGIL_FIREBASE_KEY: ${VENTVIGIL_FIREBASE_KEY:-}
     # Loopback only, for the Vite dev server and /metrics; browsers use web.
     ports:
       - "127.0.0.1:8080:8080"
