@@ -14,6 +14,7 @@ type Config struct {
 	DatabaseURL     string
 	MQTTURL         string
 	MQTTClientID    string
+	PKIDir          string // the backend directory written by "ventvigil pki"
 	HTTPAddr        string
 	PublishInterval time.Duration
 	TrustProxy      bool
@@ -34,7 +35,11 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		OwnerPassword: getenv("VENTVIGIL_OWNER_PASSWORD"),
 		FirebaseKey:   getenv("VENTVIGIL_FIREBASE_KEY"),
 	}
+	c.PKIDir = getenv("VENTVIGIL_PKI_DIR")
 	var errs []error
+	if c.PKIDir == "" {
+		errs = append(errs, errors.New("VENTVIGIL_PKI_DIR is required"))
+	}
 	if c.DatabaseURL == "" {
 		errs = append(errs, errors.New("VENTVIGIL_DATABASE_URL is required"))
 	}

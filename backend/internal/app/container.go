@@ -16,6 +16,7 @@ import (
 	"github.com/ahmed2za/ventvigil/backend/internal/adapter/httpapi"
 	"github.com/ahmed2za/ventvigil/backend/internal/adapter/metrics"
 	"github.com/ahmed2za/ventvigil/backend/internal/adapter/mqtt"
+	"github.com/ahmed2za/ventvigil/backend/internal/adapter/pki"
 	"github.com/ahmed2za/ventvigil/backend/internal/adapter/postgres"
 	"github.com/ahmed2za/ventvigil/backend/internal/domain"
 	"github.com/ahmed2za/ventvigil/backend/internal/service"
@@ -31,10 +32,15 @@ type Container struct {
 	Auth       *service.Auth
 	HTTP       http.Handler
 	subscriber *mqtt.Subscriber
+	issuer     *pki.Issuer
 	push       *service.Push // nil when push is off
 }
 
 func Build(ctx context.Context, cfg Config, log *slog.Logger) (*Container, error) {
+	issuer, err := pki.Load(cfg.PKIDir)
+	if err != nil {
+		return nil, fmt.Errorf("VENTVIGIL_PKI_DIR: %w", err)
+	}
 	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("database: %w", err)
@@ -66,10 +72,11 @@ func Build(ctx context.Context, cfg Config, log *slog.Logger) (*Container, error
 	return &Container{
 		cfg: cfg, log: log, Pool: pool, Ingest: ingest, Catalog: catalog, Auth: auth,
 		HTTP: httpapi.New(httpapi.Deps{
-			Sessions: auth, Catalog: catalog, Hub: hub, Ready: []httpapi.Pinger{store},
+			Sessions: auth, Catalog: catalog, Enrolment: service.NewEnrolment(store, issuer, now), Hub: hub, Ready: []httpapi.Pinger{store},
 			Metrics: m, Log: log, TrustProxy: cfg.TrustProxy,
 		}),
 		subscriber: mqtt.NewSubscriber(ingest, log, m.Readings),
+		issuer:     issuer,
 		push:       push,
 	}, nil
 }
@@ -112,7 +119,7 @@ func (c *Container) Run(ctx context.Context) error {
 		})
 	}
 	g.Go(func() error {
-		return c.subscriber.Run(ctx, mqtt.Config{URL: c.cfg.MQTTURL, ClientID: c.cfg.MQTTClientID})
+		return c.subscriber.Run(ctx, mqtt.Config{URL: c.cfg.MQTTURL, ClientID: c.cfg.MQTTClientID, TLS: c.issuer.TLS()})
 	})
 	g.Go(func() error {
 		tick := time.NewTicker(c.cfg.PublishInterval)

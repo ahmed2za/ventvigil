@@ -8,17 +8,32 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/ahmed2za/ventvigil/backend/internal/adapter/pki"
 	"github.com/ahmed2za/ventvigil/backend/internal/adapter/postgres"
 	"github.com/ahmed2za/ventvigil/backend/internal/domain"
 )
 
+func certificates(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := pki.Init(dir, nil); err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(dir, "backend")
+}
+
 func TestBuildWithFirebaseKey(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	cfg := Config{DatabaseURL: "postgres://127.0.0.1/unused", FirebaseKey: "not a key"}
+	cfg := Config{DatabaseURL: "postgres://127.0.0.1/unused", FirebaseKey: "not a key", PKIDir: t.TempDir()}
+	if _, err := Build(context.Background(), cfg, log); err == nil || !strings.Contains(err.Error(), "VENTVIGIL_PKI_DIR") {
+		t.Fatalf("empty certificate directory: %v", err)
+	}
+	cfg.PKIDir = certificates(t)
 	if _, err := Build(context.Background(), cfg, log); err == nil || !strings.Contains(err.Error(), "VENTVIGIL_FIREBASE_KEY") {
 		t.Fatalf("bad key: %v", err)
 	}
@@ -42,7 +57,7 @@ func TestAPIEndToEnd(t *testing.T) {
 	}
 	ctx := context.Background()
 	c, err := Build(ctx, Config{
-		DatabaseURL: url, PublishInterval: 30 * time.Second,
+		DatabaseURL: url, PKIDir: certificates(t), PublishInterval: 30 * time.Second,
 		OwnerEmail: "owner@example.com", OwnerPassword: "correct horse battery",
 	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {

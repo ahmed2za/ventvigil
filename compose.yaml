@@ -18,11 +18,34 @@ services:
     image: eclipse-mosquitto:2
     volumes:
       - ./deploy/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./deploy/mosquitto/acl.conf:/mosquitto/config/acl.conf:ro
+      - pki-broker:/mosquitto/certs:ro
       - mqttdata:/mosquitto/data
     healthcheck:
-      test: ["CMD", "mosquitto_sub", "-t", "$$SYS/broker/uptime", "-C", "1", "-W", "3"]
+      test:
+        - CMD-SHELL
+        - >-
+          cd /mosquitto/certs && mosquitto_sub -h localhost -p 8883 --cafile root.crt
+          --cert broker.crt --key broker.key -t '$$SYS/broker/uptime' -C 1 -W 3
       interval: 5s
       retries: 10
+    depends_on:
+      pki:
+        condition: service_completed_successfully
+
+  # Makes the certificates on first start and renews the servers' on later ones.
+  pki:
+    build: ./backend
+    command: ["pki"]
+    # Root, to hand each directory to the user that reads it.
+    user: "0"
+    network_mode: none
+    healthcheck:
+      disable: true
+    volumes:
+      - pki-root:/pki/root
+      - pki-backend:/pki/backend
+      - pki-broker:/pki/broker
 
   migrate:
     build: ./backend
@@ -31,7 +54,8 @@ services:
       disable: true
     environment: &backend-env
       VENTVIGIL_DATABASE_URL: postgres://ventvigil:${POSTGRES_PASSWORD}@postgres:5432/ventvigil
-      VENTVIGIL_MQTT_URL: mqtt://mosquitto:1883
+      VENTVIGIL_MQTT_URL: mqtts://mosquitto:8883
+      VENTVIGIL_PKI_DIR: /pki/backend
       VENTVIGIL_OWNER_EMAIL: ${VENTVIGIL_OWNER_EMAIL:?set VENTVIGIL_OWNER_EMAIL in .env}
       VENTVIGIL_OWNER_PASSWORD: ${VENTVIGIL_OWNER_PASSWORD:?set VENTVIGIL_OWNER_PASSWORD in .env}
     depends_on:
@@ -45,6 +69,8 @@ services:
       # Only nginx (web) sets X-Forwarded-For.
       VENTVIGIL_TRUST_PROXY: "true"
       VENTVIGIL_FIREBASE_KEY: ${VENTVIGIL_FIREBASE_KEY:-}
+    volumes:
+      - pki-backend:/pki/backend:ro
     # Loopback only, for the Vite dev server and /metrics; browsers use web.
     ports:
       - "127.0.0.1:8080:8080"
@@ -66,7 +92,7 @@ services:
     build: ./backend
     healthcheck:
       disable: true
-    entrypoint: ["devsim", "-api", "http://backend:8080", "-mqtt", "mqtt://mosquitto:1883", "-devices", "6", "-interval", "5s"]
+    entrypoint: ["devsim", "-api", "http://backend:8080", "-mqtt", "mqtts://mosquitto:8883", "-devices", "6", "-interval", "5s"]
     environment:
       VENTVIGIL_OWNER_EMAIL: ${VENTVIGIL_OWNER_EMAIL}
       VENTVIGIL_OWNER_PASSWORD: ${VENTVIGIL_OWNER_PASSWORD}
@@ -77,3 +103,6 @@ services:
 volumes:
   pgdata:
   mqttdata:
+  pki-root:
+  pki-backend:
+  pki-broker:

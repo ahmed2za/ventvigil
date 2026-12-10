@@ -49,6 +49,17 @@ type PushTokenRepository interface {
 	Delete(ctx context.Context, token string) error
 }
 
+// EnrolmentRepository holds one-time codes, as SHA-256, at most one per device.
+type EnrolmentRepository interface {
+	Set(ctx context.Context, id DeviceID, codeHash []byte, expires time.Time) error
+	Take(ctx context.Context, id DeviceID, codeHash []byte, now time.Time) error // ErrUnauthorized unless it is there and in time
+}
+
+// CertificateIssuer signs a device's certificate request (PEM).
+type CertificateIssuer interface {
+	Issue(id DeviceID, csr []byte) (Certificate, error) // ErrInvalidCSR
+}
+
 // Tx is the set of repositories bound to one transaction.
 type Tx interface {
 	Rooms() RoomRepository
@@ -58,6 +69,7 @@ type Tx interface {
 	Owners() OwnerRepository
 	Sessions() SessionRepository
 	PushTokens() PushTokenRepository
+	Enrolments() EnrolmentRepository
 }
 
 // UnitOfWork runs fn in one transaction: committed if fn returns nil, rolled back otherwise.

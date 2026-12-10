@@ -1,12 +1,18 @@
 // Command devsim simulates a fleet of VentVigil devices. It registers rooms
-// and devices through the API, then publishes readings over MQTT using the
-// same payload as the firmware.
+// and devices through the API, gets each device its own certificate, then
+// publishes readings over MQTT using the same payload as the firmware.
 package main
 
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"flag"
 	"fmt"
@@ -30,7 +36,7 @@ var roomNames = []string{"Living room", "Bedroom", "Kitchen", "Study", "Nursery"
 
 func main() {
 	api := flag.String("api", "http://127.0.0.1:8080", "backend base URL")
-	broker := flag.String("mqtt", "mqtt://127.0.0.1:1883", "broker URL")
+	broker := flag.String("mqtt", "mqtts://localhost:8883", "broker URL")
 	n := flag.Int("devices", 4, "number of devices (1-50)")
 	interval := flag.Duration("interval", 30*time.Second, "publish interval")
 	flag.Parse()
@@ -71,15 +77,11 @@ func run(ctx context.Context, log *slog.Logger, api, broker string, n int, inter
 	if err != nil {
 		return err
 	}
-	cm, err := autopaho.NewConnection(ctx, autopaho.ClientConfig{
-		ServerUrls: []*url.URL{u}, KeepAlive: 30, ReconnectBackoff: autopaho.NewConstantBackoff(2 * time.Second),
-		ClientConfig: paho.ClientConfig{ClientID: "ventvigil-devsim"},
-	})
-	if err != nil {
-		return err
-	}
-	if err := cm.AwaitConnection(ctx); err != nil {
-		return err
+	conns := make([]*autopaho.ConnectionManager, n)
+	for i, id := range ids {
+		if conns[i], err = connect(ctx, api, token, u, id); err != nil {
+			return fmt.Errorf("%s: %w", id, err)
+		}
 	}
 	log.Info("simulating", "devices", n, "interval", interval.String())
 	var wg sync.WaitGroup
@@ -87,11 +89,58 @@ func run(ctx context.Context, log *slog.Logger, api, broker string, n int, inter
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			simulate(ctx, log, cm, id, newRoom(uint64(i+1)), interval)
+			simulate(ctx, log, conns[i], id, newRoom(uint64(i+1)), interval)
 		}()
 	}
 	wg.Wait()
 	return ctx.Err()
+}
+
+// connect enrols the device as new hardware would: it makes its own key and
+// sends only a signing request. The key lives as long as the simulator does.
+func connect(ctx context.Context, api, token string, broker *url.URL, id domain.DeviceID) (*autopaho.ConnectionManager, error) {
+	path := "/api/v1/devices/" + string(id)
+	var enrolment struct{ Code string }
+	if err := create(ctx, api+path+"/enrolment", token, nil, &enrolment); err != nil {
+		return nil, err
+	}
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	csr, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{}, key)
+	if err != nil {
+		return nil, err
+	}
+	var signed struct{ Certificate, CA string }
+	err = create(ctx, api+path+"/certificate", "", map[string]string{
+		"code": enrolment.Code,
+		"csr":  string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: csr})),
+	}, &signed)
+	if err != nil {
+		return nil, err
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		return nil, err
+	}
+	cert, err := tls.X509KeyPair([]byte(signed.Certificate), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
+	if err != nil {
+		return nil, err
+	}
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM([]byte(signed.CA)) {
+		return nil, errors.New("no CA certificate in the answer")
+	}
+	cm, err := autopaho.NewConnection(ctx, autopaho.ClientConfig{
+		ServerUrls: []*url.URL{broker}, KeepAlive: 30, ReconnectBackoff: autopaho.NewConstantBackoff(2 * time.Second),
+		TlsCfg:       &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, Certificates: []tls.Certificate{cert}},
+		ClientConfig: paho.ClientConfig{ClientID: string(id)},
+	})
+	if err != nil {
+		return nil, err
+	}
+	return cm, cm.AwaitConnection(ctx)
 }
 
 func simulate(ctx context.Context, log *slog.Logger, cm *autopaho.ConnectionManager, id domain.DeviceID, r *room, interval time.Duration) {
@@ -163,6 +212,20 @@ func post(ctx context.Context, api, token, path string, v any) error {
 		return fmt.Errorf("POST %s: %s", path, resp.Status)
 	}
 	return nil
+}
+
+// create posts v and reads the answer into out.
+func create(ctx context.Context, url, token string, v, out any) error {
+	b, _ := json.Marshal(v)
+	resp, err := request(ctx, "POST", url, token, b)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusCreated {
+		return fmt.Errorf("POST %s: %s", url, resp.Status)
+	}
+	return json.NewDecoder(resp.Body).Decode(out)
 }
 
 func request(ctx context.Context, method, url, token string, body []byte) (*http.Response, error) {

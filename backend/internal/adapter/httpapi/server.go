@@ -35,17 +35,23 @@ type Catalog interface {
 	History(ctx context.Context, id string, from, to time.Time) ([]domain.Reading, error)
 }
 
+type Enrolment interface {
+	Start(ctx context.Context, id string) (string, time.Time, error)
+	Complete(ctx context.Context, id, code string, csr []byte) (domain.Certificate, error)
+}
+
 type Pinger interface {
 	Ping(ctx context.Context) error
 }
 
 type Deps struct {
-	Sessions Sessions
-	Catalog  Catalog
-	Hub      *Hub
-	Ready    []Pinger
-	Metrics  *metrics.Metrics
-	Log      *slog.Logger
+	Sessions  Sessions
+	Catalog   Catalog
+	Enrolment Enrolment
+	Hub       *Hub
+	Ready     []Pinger
+	Metrics   *metrics.Metrics
+	Log       *slog.Logger
 	// TrustProxy takes the client address from the last X-Forwarded-For hop.
 	// Enable it only behind the bundled reverse proxy.
 	TrustProxy bool
@@ -72,6 +78,8 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("GET /api/v1/devices/{id}/readings", a.auth(a.history))
 	mux.HandleFunc("POST /api/v1/rooms", a.auth(a.createRoom))
 	mux.HandleFunc("POST /api/v1/devices", a.auth(a.createDevice))
+	mux.HandleFunc("POST /api/v1/devices/{id}/enrolment", a.auth(a.startEnrolment))
+	mux.HandleFunc("POST /api/v1/devices/{id}/certificate", a.certificate)
 	mux.HandleFunc("GET /api/v1/events", a.events)
 	return a.observe(mux)
 }
@@ -244,6 +252,33 @@ func (a api) createDevice(w http.ResponseWriter, r *http.Request, _ string) {
 	writeJSON(w, 201, map[string]string{"id": string(d.ID), "room": d.RoomID, "state": string(d.State)})
 }
 
+func (a api) startEnrolment(w http.ResponseWriter, r *http.Request, _ string) {
+	code, expires, err := a.Enrolment.Start(r.Context(), r.PathValue("id"))
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	writeJSON(w, 201, map[string]any{"code": code, "expires_at": expires})
+}
+
+// certificate is called by the device, which has no session: the one-time
+// code is what lets it in.
+func (a api) certificate(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Code string `json:"code"`
+		CSR  string `json:"csr"`
+	}
+	if !a.decode(w, r, &body) {
+		return
+	}
+	cert, err := a.Enrolment.Complete(r.Context(), r.PathValue("id"), body.Code, []byte(body.CSR))
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	writeJSON(w, 201, map[string]string{"certificate": cert.Chain, "ca": cert.Root})
+}
+
 // events streams live events over WebSocket. Browsers cannot set headers on
 // a WebSocket, so the token rides in a subprotocol ("bearer.<token>") and
 // never appears in a URL or an access log.
@@ -331,13 +366,13 @@ func (a api) fail(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, domain.ErrInvalidDeviceID), errors.Is(err, domain.ErrInvalidRoom),
 		errors.Is(err, domain.ErrInvalidRange), errors.Is(err, domain.ErrInvalidOwner),
-		errors.Is(err, domain.ErrInvalidPushToken):
+		errors.Is(err, domain.ErrInvalidPushToken), errors.Is(err, domain.ErrInvalidCSR):
 		status = 400
 	case errors.Is(err, domain.ErrUnauthorized):
 		status = 401
 	case errors.Is(err, domain.ErrNotFound), errors.Is(err, domain.ErrUnknownDevice):
 		status = 404
-	case errors.Is(err, domain.ErrConflict):
+	case errors.Is(err, domain.ErrConflict), errors.Is(err, domain.ErrDeviceRevoked):
 		status = 409
 	case errors.Is(err, domain.ErrRateLimited):
 		w.Header().Set("Retry-After", "900")

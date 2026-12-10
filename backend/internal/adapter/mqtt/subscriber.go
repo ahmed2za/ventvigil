@@ -66,9 +66,9 @@ func (s *Subscriber) handle(ctx context.Context, topic string, body []byte) stri
 }
 
 type Config struct {
-	URL      string // mqtts://host:8883 in production
+	URL      string // mqtts://host:8883
 	ClientID string
-	TLS      *tls.Config // client certificate and CA; nil for a plain dev broker
+	TLS      *tls.Config // client certificate and CA
 }
 
 // Run connects, subscribes on every (re)connection and blocks until ctx ends.

@@ -81,6 +81,22 @@ func (f fakeCatalog) History(_ context.Context, id string, from, to time.Time) (
 	return []domain.Reading{{Device: domain.DeviceID(id), Seq: 1, MeasuredAt: from, CO2: 500}}, f.err
 }
 
+type fakeEnrolment struct{}
+
+func (fakeEnrolment) Start(_ context.Context, id string) (string, time.Time, error) {
+	if id != string(dev) {
+		return "", time.Time{}, domain.ErrUnknownDevice
+	}
+	return "code", t0, nil
+}
+
+func (fakeEnrolment) Complete(_ context.Context, _, code string, csr []byte) (domain.Certificate, error) {
+	if code != "code" {
+		return domain.Certificate{}, domain.ErrUnauthorized
+	}
+	return domain.Certificate{Chain: "signed " + string(csr), Root: "root"}, nil
+}
+
 type pinger struct{ err error }
 
 func (p pinger) Ping(context.Context) error { return p.err }
@@ -96,7 +112,7 @@ func newEnv(t *testing.T, catErr, readyErr error) env {
 	m := metrics.New()
 	s := &fakeSessions{}
 	hub := NewHub(m.LiveClients)
-	h := New(Deps{Sessions: s, Catalog: fakeCatalog{catErr}, Hub: hub, Ready: []Pinger{pinger{readyErr}},
+	h := New(Deps{Sessions: s, Catalog: fakeCatalog{catErr}, Enrolment: fakeEnrolment{}, Hub: hub, Ready: []Pinger{pinger{readyErr}},
 		Metrics: m, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), TrustProxy: true})
 	return env{h, s, hub}
 }
@@ -228,9 +244,34 @@ func TestCreate(t *testing.T) {
 	}
 }
 
+func TestEnrolment(t *testing.T) {
+	e := newEnv(t, nil, nil)
+	path := "/api/v1/devices/" + string(dev)
+	if rec := e.do("POST", path+"/enrolment", "", true); rec.Code != 201 || !strings.Contains(rec.Body.String(), `"code":"code"`) {
+		t.Errorf("start: %d %s", rec.Code, rec.Body)
+	}
+	if rec := e.do("POST", path+"/enrolment", "", false); rec.Code != 401 {
+		t.Errorf("start without a session: %d", rec.Code)
+	}
+	if rec := e.do("POST", "/api/v1/devices/vv-ffffffffffff/enrolment", "", true); rec.Code != 404 {
+		t.Errorf("unknown device: %d", rec.Code)
+	}
+	rec := e.do("POST", path+"/certificate", `{"code":"code","csr":"me"}`, false)
+	if rec.Code != 201 || strings.TrimSpace(rec.Body.String()) != `{"ca":"root","certificate":"signed me"}` {
+		t.Errorf("certificate: %d %s", rec.Code, rec.Body)
+	}
+	for body, want := range map[string]int{`{"code":"guess","csr":"me"}`: 401, `nope`: 400} {
+		if rec := e.do("POST", path+"/certificate", body, false); rec.Code != want {
+			t.Errorf("%s: %d", body, rec.Code)
+		}
+	}
+}
+
 func TestErrorMapping(t *testing.T) {
 	cases := map[error]int{
 		domain.ErrInvalidRoom:          400,
+		domain.ErrInvalidCSR:           400,
+		domain.ErrDeviceRevoked:        409,
 		domain.ErrInvalidRange:         400,
 		domain.ErrNotFound:             404,
 		domain.ErrUnknownDevice:        404,

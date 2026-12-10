@@ -21,7 +21,8 @@ type memStore struct {
 	readings map[domain.DeviceID]map[uint64]domain.Reading
 	alerts   []domain.Alert
 	push     map[string]string // session id to phone
-	failOn   string            // name of a method that returns errBoom
+	enrol    map[domain.DeviceID]enrolment
+	failOn   string // name of a method that returns errBoom
 }
 
 var errBoom = errors.New("boom")
@@ -30,6 +31,7 @@ func newStore(devices ...domain.Device) *memStore {
 	s := &memStore{
 		devices: map[domain.DeviceID]domain.Device{}, readings: map[domain.DeviceID]map[uint64]domain.Reading{},
 		sessions: map[string]domain.Session{}, push: map[string]string{},
+		enrol: map[domain.DeviceID]enrolment{},
 	}
 	for _, d := range devices {
 		s.devices[d.ID] = d
@@ -55,6 +57,7 @@ func (s *memStore) clone() *memStore {
 	for k, v := range s.sessions {
 		c.sessions[k] = v
 	}
+	maps.Copy(c.enrol, s.enrol)
 	for k, v := range s.push {
 		c.push[k] = v
 	}
@@ -268,6 +271,29 @@ func (r sessionRepo) Get(_ context.Context, id string) (domain.Session, error) {
 
 func (r sessionRepo) Delete(_ context.Context, id string) error {
 	delete(r.s.sessions, id)
+	return nil
+}
+
+func (s *memStore) Enrolments() domain.EnrolmentRepository { return enrolRepo{s} }
+
+type enrolment struct {
+	hash    string
+	expires time.Time
+}
+
+type enrolRepo struct{ s *memStore }
+
+func (r enrolRepo) Set(_ context.Context, id domain.DeviceID, hash []byte, expires time.Time) error {
+	r.s.enrol[id] = enrolment{string(hash), expires}
+	return nil
+}
+
+func (r enrolRepo) Take(_ context.Context, id domain.DeviceID, hash []byte, now time.Time) error {
+	e, ok := r.s.enrol[id]
+	if !ok || e.hash != string(hash) || !now.Before(e.expires) {
+		return domain.ErrUnauthorized
+	}
+	delete(r.s.enrol, id)
 	return nil
 }
 

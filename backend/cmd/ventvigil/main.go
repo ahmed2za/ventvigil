@@ -3,6 +3,7 @@
 //	ventvigil            serve the API and consume MQTT
 //	ventvigil migrate    apply database migrations
 //	ventvigil migrate down   roll every migration back
+//	ventvigil pki [dir]      create or renew the certificates (default /pki)
 //	ventvigil healthcheck    exit 0 if the local API answers /healthz (for Docker)
 package main
 
@@ -19,6 +20,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/ahmed2za/ventvigil/backend/internal/adapter/pki"
 	"github.com/ahmed2za/ventvigil/backend/internal/adapter/postgres"
 	"github.com/ahmed2za/ventvigil/backend/internal/app"
 )
@@ -33,6 +35,13 @@ func main() {
 func run(args []string) error {
 	if len(args) > 0 && args[0] == "healthcheck" {
 		return healthcheck(os.Getenv("VENTVIGIL_HTTP_ADDR"))
+	}
+	if len(args) > 0 && args[0] == "pki" {
+		dir := "/pki"
+		if len(args) > 1 {
+			dir = args[1]
+		}
+		return pki.Init(dir, []string{"mosquitto", "localhost"})
 	}
 	cfg, err := app.LoadConfig(os.Getenv)
 	if err != nil {
@@ -65,7 +74,7 @@ func run(args []string) error {
 		log.Info("migrations applied")
 		return nil
 	}
-	return fmt.Errorf("unknown command %q (want serve or migrate)", args[0])
+	return fmt.Errorf("unknown command %q (want serve, migrate or pki)", args[0])
 }
 
 // healthcheck lets the distroless image, which has no curl, check itself.

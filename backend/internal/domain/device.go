@@ -18,6 +18,12 @@ func ParseDeviceID(s string) (DeviceID, error) {
 	return DeviceID(s), nil
 }
 
+// Certificate is a device's identity, in PEM. Root is what it trusts the broker by.
+type Certificate struct {
+	Chain string
+	Root  string
+}
+
 type DeviceState string
 
 const (

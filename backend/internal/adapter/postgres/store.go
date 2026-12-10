@@ -31,6 +31,7 @@ func (r repos) Rooms() domain.RoomRepository           { return rooms(r) }
 func (r repos) Owners() domain.OwnerRepository         { return owners(r) }
 func (r repos) Sessions() domain.SessionRepository     { return sessions(r) }
 func (r repos) PushTokens() domain.PushTokenRepository { return pushTokens(r) }
+func (r repos) Enrolments() domain.EnrolmentRepository { return enrolments(r) }
 func (r repos) Devices() domain.DeviceRepository       { return devices(r) }
 func (r repos) Readings() domain.ReadingRepository     { return readings(r) }
 func (r repos) Alerts() domain.AlertRepository         { return alerts(r) }
@@ -127,6 +128,24 @@ func (r pushTokens) ListActive(ctx context.Context, now time.Time) ([]string, er
 
 func (r pushTokens) Delete(ctx context.Context, token string) error {
 	_, err := r.tx.Exec(ctx, `DELETE FROM push_tokens WHERE token = $1`, token)
+	return err
+}
+
+type enrolments repos
+
+func (r enrolments) Set(ctx context.Context, id domain.DeviceID, codeHash []byte, expires time.Time) error {
+	_, err := r.tx.Exec(ctx, `INSERT INTO enrolments (device_id, code_hash, expires_at) VALUES ($1, $2, $3)
+		ON CONFLICT (device_id) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at`,
+		id, codeHash, expires)
+	return mapErr(err)
+}
+
+func (r enrolments) Take(ctx context.Context, id domain.DeviceID, codeHash []byte, now time.Time) error {
+	tag, err := r.tx.Exec(ctx, `DELETE FROM enrolments WHERE device_id = $1 AND code_hash = $2 AND expires_at > $3`,
+		id, codeHash, now)
+	if err == nil && tag.RowsAffected() == 0 {
+		return domain.ErrUnauthorized
+	}
 	return err
 }
 

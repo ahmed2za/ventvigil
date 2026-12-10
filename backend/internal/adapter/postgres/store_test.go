@@ -1,6 +1,7 @@
 package postgres_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -239,6 +240,40 @@ func TestPushTokens(t *testing.T) {
 	err = store.Do(ctx, func(tx domain.Tx) error { return tx.PushTokens().Set(ctx, "b", "second") })
 	if !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("token for a missing session: %v", err)
+	}
+}
+
+func TestEnrolments(t *testing.T) {
+	_, store := setup(t)
+	ctx := context.Background()
+	hash := func(b byte) []byte { return bytes.Repeat([]byte{b}, 32) }
+	set := func(id domain.DeviceID, h []byte) error {
+		return store.Do(ctx, func(tx domain.Tx) error { return tx.Enrolments().Set(ctx, id, h, t0) })
+	}
+	take := func(id domain.DeviceID, h []byte, now time.Time) error {
+		return store.Do(ctx, func(tx domain.Tx) error { return tx.Enrolments().Take(ctx, id, h, now) })
+	}
+	if err := errors.Join(set(dev, hash(1)), set(dev, hash(2))); err != nil {
+		t.Fatal(err)
+	}
+	early := t0.Add(-time.Second)
+	for name, err := range map[string]error{
+		"replaced":       take(dev, hash(1), early),
+		"another device": take("vv-000000000000", hash(2), early),
+		"expired":        take(dev, hash(2), t0),
+	} {
+		if !errors.Is(err, domain.ErrUnauthorized) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if err := take(dev, hash(2), early); err != nil {
+		t.Fatal(err)
+	}
+	if err := take(dev, hash(2), early); !errors.Is(err, domain.ErrUnauthorized) {
+		t.Errorf("taken twice: %v", err)
+	}
+	if err := set("vv-ffffffffffff", hash(1)); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("unknown device: %v", err)
 	}
 }
 
