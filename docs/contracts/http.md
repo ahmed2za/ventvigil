@@ -10,14 +10,14 @@ most 16 KiB, and unknown fields are rejected. Every response carries
 
 Every error is `{"error": "<message>"}` with one of these statuses:
 
-| Status | When                                                                      |
-| ------ | ------------------------------------------------------------------------- |
-| 400    | Malformed JSON, or an invalid device id, room, range, owner or push token |
-| 401    | Missing, wrong, expired or signed-out token                               |
-| 404    | Unknown room or device                                                    |
-| 409    | The room or device already exists                                         |
-| 429    | Too many failed sign-ins; `Retry-After: 900`                              |
-| 500    | Anything else; details go to the log, not the client                      |
+| Status | When                                                                           |
+| ------ | ------------------------------------------------------------------------------ |
+| 400    | Malformed JSON, or an invalid device id, room, range, owner, push token or CSR |
+| 401    | Missing, wrong, expired or signed-out token                                    |
+| 404    | Unknown room or device                                                         |
+| 409    | The room or device already exists, or the device is revoked                    |
+| 429    | Too many failed sign-ins; `Retry-After: 900`                                   |
+| 500    | Anything else; details go to the log, not the client                           |
 
 ## Authentication
 
@@ -34,18 +34,26 @@ failed attempts in 15 minutes, by email or by client address, sign-in returns
 
 ## Endpoints
 
-All of these need a token.
+All of these need a token, except the one that trades a code for a certificate.
 
-| Method and path                               | Body             | Success                                                     |
-| --------------------------------------------- | ---------------- | ----------------------------------------------------------- |
-| `PUT /api/v1/sessions/push-token`             | `{"token"}`      | `204`                                                       |
-| `GET /api/v1/overview`                        |                  | `200` rooms, devices with their latest reading, open alerts |
-| `GET /api/v1/devices/{id}/readings?from=&to=` |                  | `200 {"readings": [...]}`, oldest first, at most 48 h       |
-| `POST /api/v1/rooms`                          | `{"id", "name"}` | `201 {"id", "name"}`                                        |
-| `POST /api/v1/devices`                        | `{"id", "room"}` | `201 {"id", "room", "state"}`                               |
+| Method and path                               | Body              | Success                                                     |
+| --------------------------------------------- | ----------------- | ----------------------------------------------------------- |
+| `PUT /api/v1/sessions/push-token`             | `{"token"}`       | `204`                                                       |
+| `GET /api/v1/overview`                        |                   | `200` rooms, devices with their latest reading, open alerts |
+| `GET /api/v1/devices/{id}/readings?from=&to=` |                   | `200 {"readings": [...]}`, oldest first, at most 48 h       |
+| `POST /api/v1/rooms`                          | `{"id", "name"}`  | `201 {"id", "name"}`                                        |
+| `POST /api/v1/devices`                        | `{"id", "room"}`  | `201 {"id", "room", "state"}`                               |
+| `POST /api/v1/devices/{id}/enrolment`         |                   | `201 {"code", "expires_at"}`                                |
+| `POST /api/v1/devices/{id}/certificate`       | `{"code", "csr"}` | `201 {"certificate", "ca"}`                                 |
 
 `from` and `to` are RFC 3339 timestamps. A device id matches `vv-` and 12
 lowercase hex digits.
+
+To enrol a device, the owner asks for a code, which works once and for 15
+minutes. The device makes an ECDSA P-256 key, keeps it, and sends the code with
+a PEM signing request. The answer holds its certificate chain, valid for a year,
+and the CA to trust the broker by. The subject is always the device id, whatever
+the request asks for.
 
 A push token is the address Firebase gives the phone, at most 1024 bytes. Each
 session holds one, and signing out removes it.

@@ -13,6 +13,13 @@ reply within a week.
   compared in constant time. Tokens expire after 7 days and can be revoked.
 - Failed sign-ins are rate-limited by email and by client address.
 - The WebSocket token travels in a subprotocol, never in a URL.
+- Each device has its own certificate, and the broker turns away anyone without
+  one. A device can publish its own readings and nothing else (ADR 0003).
+- A device makes its private key itself and sends only a signing request. The
+  one-time code that allows it expires after 15 minutes, and only its SHA-256 is
+  stored.
+- The root key is mounted only by the container that makes the certificates. The
+  backend holds an issuing key, which cannot sign further authorities.
 - SQL goes through parameterised queries only. Request bodies are size-limited
   and strictly decoded.
 - The web app is served with a strict Content Security Policy (`'self'` only,
@@ -27,9 +34,9 @@ reply within a week.
 
 These are deliberate for the current stage and tracked in the ADRs:
 
-- **MQTT runs without TLS** inside the compose network, and devices are not
-  authenticated yet. Mutual TLS with per-device certificates is planned
-  (ADR 0003). Do not expose port 1883.
+- **A device cannot be revoked yet.** Its certificate works until it expires,
+  after a year, and there is no renewal besides enrolling again. Revocation is
+  the next step of ADR 0003.
 - **The backend port is published on loopback** (`127.0.0.1:8080`) for the Vite
   dev server and for `/metrics`. Anyone on the same machine can reach it and
   set `X-Forwarded-For`. Remove that mapping in any shared deployment.

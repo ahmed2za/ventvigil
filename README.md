@@ -28,7 +28,7 @@ opens without a connection.
 | Web dashboard (React, TypeScript)                                   | Working, tested                                                  |
 | Device simulator (stands in for the hardware)                       | Working                                                          |
 | Docker Compose deployment                                           | Working                                                          |
-| Device identity with mutual TLS                                     | Planned ([ADR 0003](docs/adr/0003-device-identity-mtls.md))      |
+| Device certificates and mutual TLS                                  | Working, tested; revocation planned                              |
 | Android app (Kotlin, Compose): live rooms and alerts, works offline | Working, tested                                                  |
 | Push alerts on the phone                                            | Working, tested                                                  |
 | ESP32 firmware                                                      | Planned                                                          |
@@ -42,7 +42,7 @@ the simulator speaks the same MQTT contract a real device will.
 
 ```mermaid
 flowchart LR
-  sim[Device simulator] -- MQTT 5, QoS 1 --> mq[(Mosquitto)]
+  sim[Device simulator] -- MQTT 5 over mutual TLS --> mq[(Mosquitto)]
   mq --> be[Go backend]
   be --> pg[(PostgreSQL)]
   be -- REST + WebSocket --> ng[nginx]
@@ -66,6 +66,9 @@ Some details:
   are stored once.
 - Each reading and the alert it changes are written in one transaction.
 - Alerts survive restarts: open alerts and tracker state are restored at start-up.
+- Every device has its own certificate. The broker refuses clients without one
+  and lets a device publish only its own readings
+  ([ADR 0003](docs/adr/0003-device-identity-mtls.md)).
 - Migrations are embedded SQL with up and down steps, run by a one-shot
   `migrate` container before the backend starts.
 - `/metrics` exposes readings by outcome, alerts, HTTP latency and live
@@ -158,7 +161,7 @@ backend/          Go service and device simulator
   internal/
     domain/       rules and types, standard library only
     service/      use cases
-    adapter/      postgres, mqtt, httpapi, fcm, argon2id, metrics
+    adapter/      postgres, mqtt, httpapi, pki, fcm, argon2id, metrics
     app/          configuration and wiring
 web/              React dashboard, nginx config
 android/          Kotlin app

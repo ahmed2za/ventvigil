@@ -24,9 +24,9 @@ go test -race -p 1 -coverpkg=./internal/... -coverprofile=coverage.out ./...
 go tool cover -func=coverage.out | tail -1   # 90% or more
 ```
 
-The Postgres and MQTT adapter tests run when `VENTVIGIL_TEST_DATABASE_URL` and
-`VENTVIGIL_TEST_MQTT_URL` are set; CI sets both. They share one database,
-hence `-p 1`.
+The Postgres and MQTT adapter tests run when `VENTVIGIL_TEST_DATABASE_URL`,
+`VENTVIGIL_TEST_MQTT_URL` and `VENTVIGIL_TEST_PKI_DIR` are set; CI sets all
+three. They share one database, hence `-p 1`.
 
 Web (from `web/`):
 

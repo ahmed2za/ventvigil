@@ -1,6 +1,6 @@
 # 3. Per-device identity with on-device keys and mutual TLS
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-08
 
 ## Context
@@ -11,16 +11,18 @@ piece of hardware. Devices need individual, revocable identities.
 
 ## Decision
 
-- The project runs its own private CA. The root key stays offline; the backend
-  holds an intermediate CA key used only to sign device certificates.
+- The project runs its own private CA. The root key lives in a volume that
+  only the one-shot `pki` container mounts; the backend holds an intermediate CA key used only to sign device certificates.
 - During provisioning the device generates an ECDSA P-256 key pair on the
   device and sends only a certificate signing request (CSR).
 - The backend signs the CSR only if it matches a one-time enrolment created by
   an authenticated owner, and it sets the subject to the device ID itself,
   ignoring whatever the CSR asks for.
 - Mosquitto requires a client certificate, uses the certificate's common name as
-  the MQTT identity, and an ACL limits each identity to `devices/<id>/#`.
-- Revocation is published as a CRL that the broker loads.
+  the MQTT identity, and an ACL lets each device publish to
+  `devices/<id>/readings` and nothing else. The broker also uses that name as
+  the client ID, so a device cannot take over another's session.
+- Revocation is published as a CRL that the broker loads (not built yet).
 
 ## Alternatives considered
 
