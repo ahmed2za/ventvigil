@@ -5,8 +5,8 @@
 
 ## Context
 
-Opening and clearing an alert must notify the Android app within 30 s. Android restricts background work, so
-the app cannot simply keep a socket open.
+Opening and clearing an alert must notify the Android app within 30 s. Android
+restricts background work, so the app cannot simply keep a socket open.
 
 ## Options
 

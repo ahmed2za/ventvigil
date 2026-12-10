@@ -26,8 +26,8 @@ dragging in machinery the app does not need.
 
 - **Hilt or Koin.** Useful in large apps; here a dozen objects are wired by hand
   in one readable file.
-- **Flutter or React Native.** The user chose native Kotlin, which is what
-  Android roles ask for and what BLE work needs most.
+- **Flutter or React Native.** Native Kotlin gives direct access to the BLE
+  and notification APIs this app depends on.
 - **Retrofit.** Fine, but the API is small enough that OkHttp plus serialization
   is less to explain.
 
