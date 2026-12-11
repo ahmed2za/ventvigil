@@ -33,7 +33,7 @@ opens without a connection.
 | Push alerts on the phone                                            | Working, tested                                                  |
 | ESP32 firmware ([details](firmware/README.md))                      | Working in QEMU, not tried on a board                            |
 | BLE pairing in the app                                              | Planned ([ADR 0008](docs/adr/0008-android-architecture.md))      |
-| Signed firmware updates, rolled out in stages                       | Working in QEMU, through the API only                            |
+| Signed firmware updates, rolled out in stages                       | Working in QEMU, run from the dashboard                          |
 
 The project is built simulation-first ([ADR 0007](docs/adr/0007-simulation-first.md)).
 The simulator stands in for a houseful of sensors, and the firmware runs in QEMU

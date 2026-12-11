@@ -80,16 +80,11 @@ published and the broker's name added where `backend/cmd/ventvigil` calls `pki.I
 
 ## Updating
 
-Raise `PROJECT_VER` in `CMakeLists.txt`, build, and upload the image. `TOKEN` is
-a session token (see the [HTTP contract](../docs/contracts/http.md)):
+Raise `PROJECT_VER` in `CMakeLists.txt` and build. In the dashboard, open Updates,
+upload `build/ventvigil.bin` and start the rollout. The first devices pick it up
+within a minute, and once they have you can move on to 50% and then to all of
+them. Scripts can do the same through the [HTTP contract](../docs/contracts/http.md).
 
-```sh
-curl -H "Authorization: Bearer $TOKEN" --data-binary @build/ventvigil.bin http://127.0.0.1:8000/api/v1/firmware
-curl -H "Authorization: Bearer $TOKEN" -d '{"version":"0.3.0"}' http://127.0.0.1:8000/api/v1/rollout
-```
-
-The first devices pick it up within a minute. Once they have, `POST` to
-`/api/v1/rollout/advance` to reach more, or to `/api/v1/rollout/halt` to stop.
 `idf.py flash` puts back whatever you built, without asking anyone.
 
 A new version is on trial until the broker confirms a reading from it. If that
