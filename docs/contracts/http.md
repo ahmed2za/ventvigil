@@ -2,7 +2,7 @@
 
 Served by `ventvigil serve`. In the bundled deployment the browser reaches it
 through nginx on the same origin, under `/api/`. Request bodies are JSON, at
-most 16 KiB, and unknown fields are rejected. Every response carries
+most 16 KiB, and unknown fields are rejected. Firmware images are the exception. Every response carries
 `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` and
 `Referrer-Policy: no-referrer`.
 
@@ -12,10 +12,10 @@ Every error is `{"error": "<message>"}` with one of these statuses:
 
 | Status | When                                                                           |
 | ------ | ------------------------------------------------------------------------------ |
-| 400    | Malformed JSON, or an invalid device id, room, range, owner, push token or CSR |
+| 400    | Malformed JSON, or an invalid device id, room, range, owner, push token, CSR, firmware image or rollout |
 | 401    | Missing, wrong, expired or signed-out token                                    |
-| 404    | Unknown room or device                                                         |
-| 409    | The room or device already exists, or the device is revoked                    |
+| 404    | Unknown room, device or release                                                |
+| 409    | The room or device already exists, or the device is revoked; the rollout cannot go on |
 | 429    | Too many failed sign-ins; `Retry-After: 900`                                   |
 | 500    | Anything else; details go to the log, not the client                           |
 
@@ -34,7 +34,8 @@ failed attempts in 15 minutes, by email or by client address, sign-in returns
 
 ## Endpoints
 
-All of these need a token, except the one that trades a code for a certificate.
+All of these need a token, except the three that devices call: the one that
+trades a code for a certificate, and the two that fetch an update.
 
 | Method and path                               | Body              | Success                                                     |
 | --------------------------------------------- | ----------------- | ----------------------------------------------------------- |
@@ -46,6 +47,14 @@ All of these need a token, except the one that trades a code for a certificate.
 | `POST /api/v1/devices/{id}/enrolment`         |                   | `201 {"code", "expires_at"}`                                |
 | `POST /api/v1/devices/{id}/revoke`            |                   | `204`                                                       |
 | `POST /api/v1/devices/{id}/certificate`       | `{"code", "csr"}` | `201 {"certificate", "ca"}`                                 |
+| `GET /api/v1/devices/{id}/update`             |                   | `200 {"version", "path"}`, or `204` if there is none        |
+| `GET /api/v1/firmware/{sha256}`               |                   | `200`, the image                                            |
+| `POST /api/v1/firmware`                       | the image         | `201 {"version", "sha256", "size", "uploaded_at"}`          |
+| `GET /api/v1/firmware`                        |                   | `200 {"releases": [...]}`, newest first                     |
+| `POST /api/v1/rollout`                        | `{"version", "budget"}` | `201` the rollout                                     |
+| `GET /api/v1/rollout`                         |                   | `200` the latest rollout                                    |
+| `POST /api/v1/rollout/advance`                |                   | `200` the rollout                                           |
+| `POST /api/v1/rollout/halt`                   |                   | `200` the rollout                                           |
 
 `from` and `to` are RFC 3339 timestamps. A device id matches `vv-` and 12
 lowercase hex digits.
@@ -59,6 +68,29 @@ the request asks for.
 Revoking a device is final. The broker drops it within seconds, its open alerts
 clear, and it leaves the overview; its history stays. Repeating the call is safe,
 and a `500` means the broker may not know yet, so send it again.
+
+An uploaded image may be up to 1700 KiB. It must be signed with the release key
+(`VENTVIGIL_RELEASE_KEY`); its version, like `1.2.3`, is read from inside it and
+must be new. A rollout offers it to 10% of the devices, then 50%, then all of
+them, and only one runs at a time:
+
+```json
+{
+  "version": "1.2.0",
+  "percent": 10,
+  "budget": 1,
+  "state": "running",
+  "started_at": "2026-12-11T10:00:00Z",
+  "devices": [{ "device": "vv-000000000001", "outcome": "pending" }]
+}
+```
+
+`state` is `running`, `halted` or `completed`, and `outcome` is `pending`,
+`updated` or `failed`. A device has failed when it goes back to its old version,
+or still reports it ten minutes after the backend first hears from it. When more
+devices than `budget` (0 if left out) have failed, the rollout halts itself.
+Advancing gets a `409` while a device that is online has yet to update, or fewer
+than half of the stage have.
 
 A push token is the address Firebase gives the phone, at most 1024 bytes. Each
 session holds one, and signing out removes it.

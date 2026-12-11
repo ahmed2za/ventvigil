@@ -1,6 +1,6 @@
 # 5. Signed firmware, staged rollouts and automatic rollback
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-08
 
 ## Context
@@ -12,17 +12,23 @@ the devices.
 ## Decision
 
 - **Device side:** two OTA app partitions. ESP-IDF verifies the image signature
-  before it will boot it (signed app images). After reboot the new image runs a
-  health check (sensors read, Wi-Fi up, broker connected) and only then marks
-  itself valid; if it cannot within the timeout, the bootloader returns to the
-  previous image (ESP-IDF app rollback).
+  before it will boot it (signed app images). After reboot the new image has
+  five minutes to get one reading confirmed by the broker, which takes working
+  sensors, network and certificate. Only then does it mark itself valid. If it
+  runs out of time or crashes, the board returns to the previous image (ESP-IDF
+  app rollback) and does not install that version again.
 - **Backend side:** a release is accepted only if its signature verifies against
   the release public key. A rollout moves through owner-advanced stages
   (for example 10%, then 50%, then 100%). Each stage has a failure budget; crossing it
   halts the rollout automatically and stops offering the image.
-- Devices fetch images over HTTPS with their client certificate, and report
-  version, outcome and any rollback over MQTT.
-- Downgrades are refused unless a release is explicitly marked as a rollback.
+- A device asks the backend every minute whether there is an update for it. The
+  answer and the image are not secret and need no login: the device installs
+  only an image that is signed and newer than its own.
+- There is no separate outcome message. Every reading carries the firmware
+  version, and the backend calls an update failed when a device that is online
+  still reports the old one after ten minutes.
+- Downgrades are refused. To undo a release, publish the old code under a higher
+  version number.
 
 ## Alternatives considered
 
@@ -36,5 +42,7 @@ the devices.
 
 - The rollout logic (stage selection, failure budget, halting) is pure domain
   code and is unit-tested against simulated device outcomes.
-- The signing key must stay out of the repo; CI signs with a test key and the
-  README explains how a real key would be held.
+- The signing key must stay out of the repo. CI makes a throwaway one for every
+  run. Whoever loses the real key can no longer update the devices remotely.
+- The bootloader does not check signatures (that is secure boot), so somebody
+  with the board and a cable can still flash their own program.

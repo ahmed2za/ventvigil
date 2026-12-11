@@ -22,6 +22,8 @@ reply within a week.
   backend refuses its readings, for good.
 - The root key is mounted only by the container that makes the certificates. The
   backend holds an issuing key, which cannot sign further authorities.
+- Firmware updates are signed. The backend and the device both check the
+  signature, and the device refuses anything older than what it runs (ADR 0005).
 - SQL goes through parameterised queries only. Request bodies are size-limited
   and strictly decoded.
 - The web app is served with a strict Content Security Policy (`'self'` only,
@@ -43,6 +45,8 @@ These are deliberate for the current stage and tracked in the ADRs:
 - **The device keeps its private key and the Wi-Fi password in plain flash.** Someone
   who holds the board can read them, so revoke a lost one. Production hardware would
   turn on flash encryption and secure boot.
+- **Anyone who can reach the backend can download the firmware.** It holds no
+  secrets.
 - **Device certificates last a year** and are renewed only by enrolling again.
 - **The backend port is published on loopback** (`127.0.0.1:8080`) for the Vite
   dev server and for `/metrics`. Anyone on the same machine can reach it and

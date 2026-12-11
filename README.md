@@ -33,7 +33,7 @@ opens without a connection.
 | Push alerts on the phone                                            | Working, tested                                                  |
 | ESP32 firmware ([details](firmware/README.md))                      | Working in QEMU, not tried on a board                            |
 | BLE pairing in the app                                              | Planned ([ADR 0008](docs/adr/0008-android-architecture.md))      |
-| Signed OTA updates with staged rollout                              | Planned ([ADR 0005](docs/adr/0005-signed-ota-staged-rollout.md)) |
+| Signed firmware updates, rolled out in stages                       | Working in QEMU, through the API only                            |
 
 The project is built simulation-first ([ADR 0007](docs/adr/0007-simulation-first.md)).
 The simulator stands in for a houseful of sensors, and the firmware runs in QEMU
@@ -72,6 +72,10 @@ Some details:
   and lets a device publish only its own readings
   ([ADR 0003](docs/adr/0003-device-identity-mtls.md)). A stolen device can be
   revoked without touching the others.
+- Firmware updates are signed and go to a tenth of the devices first. A device
+  that cannot get a reading out on the new version goes back to the old one, and
+  too many of those stop the rollout
+  ([ADR 0005](docs/adr/0005-signed-ota-staged-rollout.md)).
 - Migrations are embedded SQL with up and down steps, run by a one-shot
   `migrate` container before the backend starts.
 - `/metrics` exposes readings by outcome, alerts, HTTP latency and live
@@ -165,13 +169,13 @@ backend/          Go service and device simulator
   internal/
     domain/       rules and types, standard library only
     service/      use cases
-    adapter/      postgres, mqtt, httpapi, pki, fcm, argon2id, metrics
+    adapter/      postgres, mqtt, httpapi, pki, espimage, fcm, argon2id, metrics
     app/          configuration and wiring
 web/              React dashboard, nginx config
 android/          Kotlin app
 firmware/         ESP32 program, C++
   components/core/  logic that also builds on a computer
-  main/           network, sensors, certificates
+  main/           network, sensors, certificates, updates
 deploy/           broker configuration
 docs/
   adr/            architecture decisions
