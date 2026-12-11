@@ -34,7 +34,9 @@ fun Reading.instant(): Instant = Instant.parse(measuredAt)
 /** When the newest reading was measured, or null before the first one. */
 fun Overview.lastReading(): Instant? = devices.mapNotNull { it.latest?.instant() }.maxOrNull()
 
-fun Overview.roomOf(alert: Alert): HomeRoom? {
-    val room = devices.find { it.id == alert.device }?.room
+fun Overview.roomOf(alert: Alert): HomeRoom? = roomOf(alert.device)
+
+fun Overview.roomOf(device: String): HomeRoom? {
+    val room = devices.find { it.id == device }?.room
     return rooms.find { it.id == room }
 }

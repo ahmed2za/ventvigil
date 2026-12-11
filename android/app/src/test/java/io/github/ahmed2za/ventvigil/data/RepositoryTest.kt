@@ -6,8 +6,13 @@ import io.github.ahmed2za.ventvigil.domain.Connection
 import io.github.ahmed2za.ventvigil.domain.Level
 import io.github.ahmed2za.ventvigil.domain.LiveEvent
 import io.github.ahmed2za.ventvigil.domain.Notice
+import io.github.ahmed2za.ventvigil.domain.Outcome
 import io.github.ahmed2za.ventvigil.domain.Overview
 import io.github.ahmed2za.ventvigil.domain.Reading
+import io.github.ahmed2za.ventvigil.domain.Release
+import io.github.ahmed2za.ventvigil.domain.Rollout
+import io.github.ahmed2za.ventvigil.domain.RolloutDevice
+import io.github.ahmed2za.ventvigil.domain.RolloutState
 import io.github.ahmed2za.ventvigil.domain.Session
 import io.github.ahmed2za.ventvigil.domain.after
 import io.github.ahmed2za.ventvigil.home
@@ -37,6 +42,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -154,6 +160,53 @@ class RepositoryTest {
     }
 
     @Test
+    fun `revokes a device and loads the home without it`() = run {
+        cache.replace(home(device()))
+        respond(204, "")
+        respond(200, Json.encodeToString(home()))
+        repository.revoke("vv-1")
+        assertEquals("POST /api/v1/devices/vv-1/revoke", nextCall())
+        assertEquals(home(), cache.overview.first())
+
+        respond(500, """{"error": "try again"}""")
+        assertTrue(runCatching { repository.revoke("vv-1") }.exceptionOrNull() is ApiException)
+        assertEquals(home(), cache.overview.first())
+    }
+
+    @Test
+    fun `runs a rollout`() = run {
+        val rollout = Rollout(
+            "1.1.0", 10, 1, RolloutState.RUNNING, "2026-12-10T10:00:00Z",
+            listOf(RolloutDevice("vv-1", Outcome.PENDING)),
+        )
+        respond(200, """{"releases": [{"version": "1.1.0", "size": 9}]}""")
+        assertEquals(listOf(Release("1.1.0")), repository.releases())
+        assertEquals("GET /api/v1/firmware", nextCall())
+
+        repeat(4) { respond(200, Json.encodeToString(rollout)) }
+        assertEquals(rollout, repository.startRollout("1.1.0", 1))
+        val start = server.takeRequest()
+        assertEquals("POST /api/v1/rollout", "${start.method} ${start.url.encodedPath}")
+        assertEquals("""{"version":"1.1.0","budget":1}""", start.body?.utf8())
+        assertEquals(rollout, repository.advanceRollout())
+        assertEquals("POST /api/v1/rollout/advance", nextCall())
+        assertEquals(rollout, repository.stopRollout())
+        assertEquals("POST /api/v1/rollout/halt", nextCall())
+        assertEquals(rollout, repository.rollout())
+    }
+
+    @Test
+    fun `there may be no rollout yet`() = run {
+        respond(404, """{"error": "not found"}""")
+        assertNull(repository.rollout())
+        respond(500, "")
+        assertTrue(runCatching { repository.rollout() }.exceptionOrNull() is ApiException)
+        sessions.save(null)
+        assertTrue(runCatching { repository.rollout() }.exceptionOrNull() is IOException)
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
     fun `registers the phone for push alerts`() = run {
         respond(204, "")
         repository.registerPush()
@@ -224,6 +277,8 @@ class RepositoryTest {
 
     private fun respond(code: Int, body: String) =
         server.enqueue(MockResponse.Builder().code(code).body(body).build())
+
+    private fun nextCall() = server.takeRequest().let { "${it.method} ${it.url.encodedPath}" }
 
     private fun openSocket(): ServerSocket {
         val socket = ServerSocket()

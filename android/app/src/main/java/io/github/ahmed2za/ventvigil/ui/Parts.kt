@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.ahmed2za.ventvigil.domain.RoomLevel
 import java.time.Instant
 import kotlinx.coroutines.delay
@@ -69,6 +70,11 @@ fun SectionTitle(text: String) {
         color = Ink2,
         style = Caps,
     )
+}
+
+@Composable
+fun Note(text: String) {
+    Text(text, Modifier.padding(top = 12.dp), color = Ink2, fontSize = 13.sp)
 }
 
 /** The current time, often enough for "5 min ago". */

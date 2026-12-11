@@ -5,6 +5,8 @@ import io.github.ahmed2za.ventvigil.domain.LiveEvent
 import io.github.ahmed2za.ventvigil.domain.Notice
 import io.github.ahmed2za.ventvigil.domain.Overview
 import io.github.ahmed2za.ventvigil.domain.Reading
+import io.github.ahmed2za.ventvigil.domain.Release
+import io.github.ahmed2za.ventvigil.domain.Rollout
 import io.github.ahmed2za.ventvigil.domain.Session
 import io.github.ahmed2za.ventvigil.domain.notice
 import java.io.IOException
@@ -78,6 +80,25 @@ class Repository(
         val now = Instant.now().truncatedTo(ChronoUnit.SECONDS)
         return api.history(token, device, now.minus(1, ChronoUnit.DAYS), now)
     }
+
+    suspend fun revoke(device: String) {
+        val token = token()
+        api.revoke(token, device)
+        // Nothing announces a revoked device, so load the home without it.
+        cache.replace(api.overview(token))
+    }
+
+    suspend fun releases(): List<Release> = api.releases(token())
+
+    suspend fun rollout(): Rollout? = api.rollout(token())
+
+    suspend fun startRollout(version: String, budget: Int): Rollout = api.startRollout(token(), version, budget)
+
+    suspend fun advanceRollout(): Rollout = api.advanceRollout(token())
+
+    suspend fun stopRollout(): Rollout = api.stopRollout(token())
+
+    private fun token(): String = session.value?.token ?: throw IOException("Signed out")
 
     /** Keeps the cache in step with the server while collected, reconnecting as needed. */
     fun stayConnected(token: String): Flow<Connection> = flow {

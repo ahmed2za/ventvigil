@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -23,6 +24,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -31,6 +34,7 @@ import io.github.ahmed2za.ventvigil.domain.History
 import io.github.ahmed2za.ventvigil.domain.HomeRoom
 import io.github.ahmed2za.ventvigil.domain.Metric
 import io.github.ahmed2za.ventvigil.domain.Reading
+import io.github.ahmed2za.ventvigil.domain.Revoking
 import io.github.ahmed2za.ventvigil.domain.UiState
 import io.github.ahmed2za.ventvigil.domain.Value
 import io.github.ahmed2za.ventvigil.domain.age
@@ -43,7 +47,13 @@ import io.github.ahmed2za.ventvigil.domain.status
 import java.time.Instant
 
 @Composable
-fun RoomScreen(state: UiState, room: HomeRoom, onLoadHistory: (device: String) -> Unit, onBack: () -> Unit) {
+fun RoomScreen(
+    state: UiState,
+    room: HomeRoom,
+    onLoadHistory: (device: String) -> Unit,
+    onRevoke: (device: String) -> Unit,
+    onBack: () -> Unit,
+) {
     val home = state.overview
     val status = home.status(room)
     val now by rememberNow()
@@ -79,6 +89,9 @@ fun RoomScreen(state: UiState, room: HomeRoom, onLoadHistory: (device: String) -
             if (alerts.isNotEmpty()) {
                 SectionTitle("Open alerts")
                 alerts.forEach { Text(it.message(room.name), Modifier.padding(bottom = 8.dp)) }
+            }
+            if (device != null) {
+                RevokeSection(device, state.revoking?.takeIf { it.device == device }) { onRevoke(device) }
             }
         }
     }
@@ -140,6 +153,34 @@ private fun MetricRow(metric: Metric, value: Value) {
 }
 
 @Composable
-private fun Note(text: String) {
-    Text(text, Modifier.padding(top = 12.dp), color = Ink2, fontSize = 13.sp)
+private fun RevokeSection(device: String, revoking: Revoking?, onRevoke: () -> Unit) {
+    var asking by rememberSaveable(device) { mutableStateOf(false) }
+    val busy = revoking != null && revoking.error == null
+    TextButton(onClick = { asking = true }, Modifier.padding(top = 24.dp)) {
+        Text("Revoke this sensor", color = Bad)
+    }
+    if (!asking) return
+    AlertDialog(
+        onDismissRequest = { if (!busy) asking = false },
+        title = { Text("Revoke $device?") },
+        text = {
+            Column {
+                Text("It can never connect again, and its room shows no sensor. Past readings are kept.")
+                revoking?.error?.let {
+                    Text(
+                        it,
+                        Modifier.padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onRevoke, enabled = !busy) {
+                Text(if (busy) "Revoking..." else "Revoke for good", color = if (busy) Ink2 else Bad)
+            }
+        },
+        dismissButton = { TextButton(onClick = { asking = false }, enabled = !busy) { Text("Keep it") } },
+        containerColor = PaperRaised,
+    )
 }

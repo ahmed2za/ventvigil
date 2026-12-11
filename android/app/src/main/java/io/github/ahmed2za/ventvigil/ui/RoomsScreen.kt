@@ -42,7 +42,12 @@ import io.github.ahmed2za.ventvigil.domain.status
 import java.time.Instant
 
 @Composable
-fun RoomsScreen(state: UiState, onOpenRoom: (HomeRoom) -> Unit, onSignOut: () -> Unit) {
+fun RoomsScreen(
+    state: UiState,
+    onOpenRoom: (HomeRoom) -> Unit,
+    onOpenUpdates: () -> Unit,
+    onSignOut: () -> Unit,
+) {
     val now by rememberNow()
     val home = state.overview
     Scaffold { insets ->
@@ -57,6 +62,7 @@ fun RoomsScreen(state: UiState, onOpenRoom: (HomeRoom) -> Unit, onSignOut: () ->
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("VentVigil", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    TextButton(onClick = onOpenUpdates) { Text("Updates") }
                     TextButton(onClick = onSignOut) { Text("Sign out") }
                 }
                 ConnectionLine(state, now)
