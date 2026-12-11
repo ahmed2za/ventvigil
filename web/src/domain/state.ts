@@ -14,7 +14,7 @@ export interface State {
   alerts: Alert[];
   live: "connecting" | "open" | "closed";
   selected: string | null;
-  view: "plan" | "list";
+  view: "plan" | "list" | "updates";
 }
 
 export type Action =

@@ -31,7 +31,8 @@ p {
 }
 
 button,
-input {
+input,
+select {
   font: inherit;
   color: inherit;
 }
@@ -632,12 +633,29 @@ input {
   letter-spacing: 0.08em;
 }
 
-.field input {
+.field input,
+.field select {
   width: 100%;
   min-height: 2.75rem;
   padding: 0 var(--space-3);
   border: var(--line);
   background: var(--paper);
+}
+
+.field input[type="file"] {
+  padding: var(--space-2) var(--space-3);
+}
+
+.field input::file-selector-button {
+  margin-right: var(--space-3);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }
 
 .error {
@@ -657,4 +675,81 @@ input {
 
 .notice p + * {
   margin-top: var(--space-4);
+}
+
+/* ---------- Updates ---------- */
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: flex-end;
+}
+
+.updates * + .actions {
+  margin-top: var(--space-4);
+}
+
+.actions .btn {
+  min-height: 2.75rem;
+}
+
+.btn.danger {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+.updates .meta,
+.updates .stages {
+  max-width: 65ch;
+}
+
+.updates .table {
+  border-width: 1px 0 0;
+  border-style: solid;
+  border-color: var(--rule);
+}
+
+.updates .device-id {
+  font-family: var(--font-mono);
+}
+
+.stages {
+  display: flex;
+  margin: var(--space-4) 0;
+  padding: 0;
+  list-style: none;
+  border: var(--hairline);
+}
+
+.stages li {
+  flex: 1;
+  padding: var(--space-2) var(--space-3);
+  color: var(--ink-2);
+}
+
+.stages li + li {
+  border-left: var(--hairline);
+}
+
+.stages li[aria-current="step"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.linklike.quiet {
+  min-height: 1.5rem;
+  font-size: var(--text-sm);
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+.linklike.quiet:hover {
+  color: var(--bad);
+}
+
+.confirm {
+  display: grid;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
 }

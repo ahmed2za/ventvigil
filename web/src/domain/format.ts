@@ -45,3 +45,5 @@ export function age(iso: string, now: number): string {
   if (h < 48) return `${h} h ago`;
   return `${Math.floor(h / 24)} d ago`;
 }
+
+export const formatSize = (bytes: number): string => `${Math.round(bytes / 1024)} KB`;

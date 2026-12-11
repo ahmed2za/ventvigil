@@ -4,6 +4,7 @@ import { age, formatNumber, metricName, unit } from "../domain/format";
 import { levelText, type RoomStatus } from "../domain/status";
 import { METRICS, type Metric, type Reading, type Room } from "../domain/types";
 import { HistoryChart } from "./HistoryChart";
+import { RevokeDevice } from "./RevokeDevice";
 import { StateSymbol } from "./Symbol";
 
 const DAY = 24 * 3_600_000;
@@ -13,6 +14,7 @@ interface Props {
   room: Room;
   status: RoomStatus;
   client: Client;
+  onRevoked: () => void;
   now: number;
   /** Gap after which a chart line breaks: three missed publish intervals. */
   maxGapMs: number;
@@ -23,7 +25,7 @@ type History =
   | { device: string; status: "error"; error: string };
 
 /** The instrument card for one room: current values, trend and 24-hour history. */
-export function RoomPanel({ room, status, client, now, maxGapMs }: Props) {
+export function RoomPanel({ room, status, client, onRevoked, now, maxGapMs }: Props) {
   const device = status.devices.find((d) => d.latest) ?? status.devices[0];
   const latest = device?.latest ?? null;
   const [fetched, setFetched] = useState<History | null>(null);
@@ -162,6 +164,12 @@ export function RoomPanel({ room, status, client, now, maxGapMs }: Props) {
               maxGapMs={maxGapMs}
             />
           )}
+        </section>
+      )}
+
+      {device && (
+        <section aria-label="Sensor">
+          <RevokeDevice key={device.id} device={device.id} client={client} onRevoked={onRevoked} />
         </section>
       )}
     </>

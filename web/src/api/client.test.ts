@@ -39,6 +39,50 @@ describe("client", () => {
     expect(calls[0]?.init.headers).toEqual({ Authorization: "Bearer tok" });
   });
 
+  const signedIn = (f: typeof fetch) =>
+    createClient(
+      () => "tok",
+      () => {},
+      f,
+    );
+
+  it("sends an image as it is", async () => {
+    const { f, calls } = fakeFetch(201, { version: "1.1.0" });
+    const image = new Blob(["bin"]);
+    await expect(signedIn(f).uploadFirmware(image)).resolves.toEqual({ version: "1.1.0" });
+    expect(calls[0]?.init.body).toBe(image);
+    expect(calls[0]?.init.headers).toMatchObject({ "Content-Type": "application/octet-stream" });
+  });
+
+  it("lists releases", async () => {
+    const { f } = fakeFetch(200, { releases: [{ version: "1.1.0" }] });
+    await expect(signedIn(f).releases()).resolves.toEqual([{ version: "1.1.0" }]);
+  });
+
+  it("starts, advances and halts a rollout, and revokes a device", async () => {
+    const { f, calls } = fakeFetch(200, {});
+    const c = signedIn(f);
+    await c.startRollout("1.1.0", 2);
+    await c.advanceRollout();
+    await c.haltRollout();
+    await c.revoke("vv-1");
+    expect(calls.map((x) => `${x.init.method} ${x.url}`)).toEqual([
+      "POST /api/v1/rollout",
+      "POST /api/v1/rollout/advance",
+      "POST /api/v1/rollout/halt",
+      "POST /api/v1/devices/vv-1/revoke",
+    ]);
+    expect(calls[0]?.init.body).toBe(JSON.stringify({ version: "1.1.0", budget: 2 }));
+  });
+
+  it("takes a missing rollout for none, but not other errors", async () => {
+    await expect(signedIn(fakeFetch(200, { percent: 10 }).f).rollout()).resolves.toEqual({
+      percent: 10,
+    });
+    await expect(signedIn(fakeFetch(404, { error: "not found" }).f).rollout()).resolves.toBeNull();
+    await expect(signedIn(fakeFetch(500, { error: "x" }).f).rollout()).rejects.toThrow("x");
+  });
+
   it("handles 204", async () => {
     const { f } = fakeFetch(204, null);
     await expect(

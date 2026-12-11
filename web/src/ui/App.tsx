@@ -10,6 +10,7 @@ import { FloorPlan } from "./FloorPlan";
 import { RoomList } from "./RoomList";
 import { RoomPanel } from "./RoomPanel";
 import { SignIn } from "./SignIn";
+import { Updates } from "./Updates";
 
 // Devices publish every 30 s; a chart line breaks after three missed readings.
 const MAX_GAP_MS = 3 * 30_000 + 5_000;
@@ -132,7 +133,7 @@ export function App() {
     plan.status === "ready"
       ? state.rooms.filter((r) => !plan.plan.rooms.some((p) => p.room === r.id))
       : [];
-  const showList = state.view === "list" || plan.status === "error";
+  const view = state.view === "plan" && plan.status === "error" ? "list" : state.view;
 
   return (
     <div className="app">
@@ -171,7 +172,7 @@ export function App() {
             <button
               type="button"
               className="btn"
-              aria-pressed={!showList}
+              aria-pressed={view === "plan"}
               disabled={plan.status === "error"}
               onClick={() => {
                 dispatch({ type: "view", view: "plan" });
@@ -182,12 +183,22 @@ export function App() {
             <button
               type="button"
               className="btn"
-              aria-pressed={showList}
+              aria-pressed={view === "list"}
               onClick={() => {
                 dispatch({ type: "view", view: "list" });
               }}
             >
               List
+            </button>
+            <button
+              type="button"
+              className="btn"
+              aria-pressed={view === "updates"}
+              onClick={() => {
+                dispatch({ type: "view", view: "updates" });
+              }}
+            >
+              Updates
             </button>
           </div>
           <button
@@ -205,7 +216,9 @@ export function App() {
 
       <main className="workspace">
         <div>
-          {state.data.status === "error" && state.rooms.length === 0 ? (
+          {view === "updates" ? (
+            <Updates client={client} devices={state.devices} rooms={state.rooms} now={now} />
+          ) : state.data.status === "error" && state.rooms.length === 0 ? (
             <div className="notice" role="alert">
               <p>Could not load your rooms: {state.data.error}</p>
               <button type="button" className="btn" onClick={() => void load()}>
@@ -223,7 +236,7 @@ export function App() {
                 Add a device from the Android app, or start the simulator with docker compose.
               </p>
             </div>
-          ) : showList ? (
+          ) : view === "list" ? (
             <>
               {plan.status === "error" && (
                 <p className="error" role="alert">
@@ -289,6 +302,7 @@ export function App() {
               room={selectedRoom}
               status={selectedStatus}
               client={client}
+              onRevoked={() => void load()}
               now={now}
               maxGapMs={MAX_GAP_MS}
             />

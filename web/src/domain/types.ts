@@ -61,3 +61,22 @@ export interface Overview {
 
 export type LiveEvent =
   { type: "reading"; reading: Reading } | { type: "alert.opened" | "alert.cleared"; alert: Alert };
+
+export interface Release {
+  version: string;
+  sha256: string;
+  size: number;
+  uploaded_at: string;
+}
+
+export type Outcome = "pending" | "updated" | "failed";
+
+export interface Rollout {
+  version: string;
+  percent: number;
+  /** How many failures it survives. */
+  budget: number;
+  state: "running" | "halted" | "completed";
+  started_at: string;
+  devices: { device: string; outcome: Outcome }[];
+}

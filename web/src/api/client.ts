@@ -1,4 +1,4 @@
-import type { Overview, Reading } from "../domain/types";
+import type { Overview, Reading, Release, Rollout } from "../domain/types";
 import type { Session } from "../domain/state";
 
 export class ApiError extends Error {
@@ -15,6 +15,14 @@ export interface Client {
   signOut(): Promise<void>;
   overview(): Promise<Overview>;
   history(device: string, from: Date, to: Date): Promise<Reading[]>;
+  revoke(device: string): Promise<void>;
+  releases(): Promise<Release[]>;
+  uploadFirmware(image: Blob): Promise<Release>;
+  /** The latest rollout, if there ever was one. */
+  rollout(): Promise<Rollout | null>;
+  startRollout(version: string, budget: number): Promise<Rollout>;
+  advanceRollout(): Promise<Rollout>;
+  haltRollout(): Promise<Rollout>;
 }
 
 /**
@@ -30,13 +38,15 @@ export function createClient(
     const headers: Record<string, string> = {};
     const token = getToken();
     if (token) headers.Authorization = `Bearer ${token}`;
-    if (body !== undefined) headers["Content-Type"] = "application/json";
+    const binary = body instanceof Blob;
+    if (body !== undefined)
+      headers["Content-Type"] = binary ? "application/octet-stream" : "application/json";
     let res: Response;
     try {
       res = await fetchImpl(path, {
         method,
         headers,
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        ...(body === undefined ? {} : { body: binary ? body : JSON.stringify(body) }),
       });
     } catch {
       throw new ApiError(0, "Cannot reach the server. Check your connection.");
@@ -75,6 +85,24 @@ export function createClient(
       );
       return r.readings;
     },
+    revoke: (device) =>
+      call<undefined>("POST", `/api/v1/devices/${encodeURIComponent(device)}/revoke`),
+    async releases() {
+      return (await call<{ releases: Release[] }>("GET", "/api/v1/firmware")).releases;
+    },
+    uploadFirmware: (image) => call<Release>("POST", "/api/v1/firmware", image),
+    async rollout() {
+      try {
+        return await call<Rollout>("GET", "/api/v1/rollout");
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 404) return null;
+        throw e;
+      }
+    },
+    startRollout: (version, budget) =>
+      call<Rollout>("POST", "/api/v1/rollout", { version, budget }),
+    advanceRollout: () => call<Rollout>("POST", "/api/v1/rollout/advance"),
+    haltRollout: () => call<Rollout>("POST", "/api/v1/rollout/halt"),
   };
 }
 
