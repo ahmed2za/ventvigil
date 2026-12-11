@@ -23,6 +23,9 @@ type memStore struct {
 	push     map[string]string // session id to phone
 	enrol    map[domain.DeviceID]enrolment
 	certs    []certificate
+	releases []domain.Release
+	images   map[string][]byte
+	rollouts []domain.Rollout
 	failOn   string // name of a method that returns errBoom
 }
 
@@ -32,7 +35,7 @@ func newStore(devices ...domain.Device) *memStore {
 	s := &memStore{
 		devices: map[domain.DeviceID]domain.Device{}, readings: map[domain.DeviceID]map[uint64]domain.Reading{},
 		sessions: map[string]domain.Session{}, push: map[string]string{},
-		enrol: map[domain.DeviceID]enrolment{},
+		enrol: map[domain.DeviceID]enrolment{}, images: map[string][]byte{},
 	}
 	for _, d := range devices {
 		s.devices[d.ID] = d
@@ -60,6 +63,9 @@ func (s *memStore) clone() *memStore {
 	}
 	maps.Copy(c.enrol, s.enrol)
 	c.certs = slices.Clone(s.certs)
+	c.releases = slices.Clone(s.releases)
+	maps.Copy(c.images, s.images)
+	c.rollouts = slices.Clone(s.rollouts)
 	for k, v := range s.push {
 		c.push[k] = v
 	}
@@ -83,6 +89,55 @@ func (s *memStore) Sessions() domain.SessionRepository     { return sessionRepo{
 func (s *memStore) PushTokens() domain.PushTokenRepository { return pushRepo{s} }
 func (s *memStore) Readings() domain.ReadingRepository     { return readingRepo{s} }
 func (s *memStore) Alerts() domain.AlertRepository         { return alertRepo{s} }
+
+func (s *memStore) Releases() domain.ReleaseRepository { return releaseRepo{s} }
+func (s *memStore) Rollouts() domain.RolloutRepository { return rolloutRepo{s} }
+
+type releaseRepo struct{ s *memStore }
+
+func (r releaseRepo) Add(_ context.Context, rel domain.Release, image []byte) error {
+	if slices.ContainsFunc(r.s.releases, func(x domain.Release) bool { return x.Version == rel.Version }) {
+		return domain.ErrConflict
+	}
+	r.s.releases = append(r.s.releases, rel)
+	r.s.images[rel.SHA256] = image
+	return nil
+}
+
+func (r releaseRepo) List(context.Context) ([]domain.Release, error) {
+	return slices.Clone(r.s.releases), r.s.fail("ListReleases")
+}
+
+func (r releaseRepo) Image(_ context.Context, sha string) ([]byte, error) {
+	b, ok := r.s.images[sha]
+	if !ok {
+		return nil, domain.ErrNotFound
+	}
+	return b, nil
+}
+
+type rolloutRepo struct{ s *memStore }
+
+func (r rolloutRepo) Latest(context.Context) (domain.Rollout, error) {
+	if err := r.s.fail("LatestRollout"); err != nil {
+		return domain.Rollout{}, err
+	}
+	if len(r.s.rollouts) == 0 {
+		return domain.Rollout{}, domain.ErrNotFound
+	}
+	o := r.s.rollouts[len(r.s.rollouts)-1]
+	o.Devices = slices.Clone(o.Devices)
+	return o, nil
+}
+
+func (r rolloutRepo) Save(_ context.Context, o *domain.Rollout) error {
+	if o.ID == 0 {
+		o.ID = int64(len(r.s.rollouts) + 1)
+		r.s.rollouts = append(r.s.rollouts, domain.Rollout{})
+	}
+	r.s.rollouts[o.ID-1] = *o
+	return nil
+}
 
 func (s *memStore) fail(name string) error {
 	if s.failOn == name {

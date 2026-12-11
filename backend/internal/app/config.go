@@ -22,6 +22,7 @@ type Config struct {
 	OwnerEmail      string // optional: bootstrap the first owner account
 	OwnerPassword   string
 	FirebaseKey     string // optional: service-account JSON that turns push on
+	ReleaseKey      string // optional: public key (PEM) that firmware must be signed with
 }
 
 // LoadConfig reads VENTVIGIL_* variables through getenv (os.Getenv in main).
@@ -35,6 +36,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		OwnerPassword: getenv("VENTVIGIL_OWNER_PASSWORD"),
 		FirebaseKey:   getenv("VENTVIGIL_FIREBASE_KEY"),
 	}
+	c.ReleaseKey = getenv("VENTVIGIL_RELEASE_KEY")
 	c.PKIDir = getenv("VENTVIGIL_PKI_DIR")
 	var errs []error
 	if c.PKIDir == "" {

@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -311,6 +312,77 @@ func TestRevokedCertificates(t *testing.T) {
 	}
 	err = store.Do(ctx, func(tx domain.Tx) error { return tx.Devices().Revoke(ctx, "vv-ffffffffffff") })
 	if !errors.Is(err, domain.ErrUnknownDevice) {
+		t.Errorf("unknown device: %v", err)
+	}
+}
+
+func TestUpdates(t *testing.T) {
+	_, store := setup(t)
+	ctx := context.Background()
+	rel := domain.Release{Version: "1.1.0", SHA256: strings.Repeat("a", 64), Size: 3, UploadedAt: t0}
+	err := store.Do(ctx, func(tx domain.Tx) error {
+		if _, err := tx.Rollouts().Latest(ctx); !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("no rollout yet: %v", err)
+		}
+		if _, err := tx.Releases().Image(ctx, rel.SHA256); !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("no image yet: %v", err)
+		}
+		if err := tx.Releases().Add(ctx, rel, []byte("bin")); err != nil {
+			return err
+		}
+		all, err := tx.Releases().List(ctx)
+		if err != nil || len(all) != 1 || all[0].Version != "1.1.0" || all[0].Size != 3 {
+			t.Errorf("releases: %+v %v", all, err)
+		}
+		b, err := tx.Releases().Image(ctx, rel.SHA256)
+		if string(b) != "bin" {
+			t.Errorf("image: %q", b)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Do(ctx, func(tx domain.Tx) error { return tx.Releases().Add(ctx, rel, []byte("bin")) }); !errors.Is(err, domain.ErrConflict) {
+		t.Errorf("same release twice: %v", err)
+	}
+
+	save := func(r *domain.Rollout) error {
+		return store.Do(ctx, func(tx domain.Tx) error { return tx.Rollouts().Save(ctx, r) })
+	}
+	fleet := []domain.DeviceID{dev}
+	r, err := domain.NewRollout("1.1.0", 2, fleet, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := r
+	if err := save(&r); err != nil || r.ID == 0 {
+		t.Fatalf("id %d: %v", r.ID, err)
+	}
+	if err := save(&second); !errors.Is(err, domain.ErrConflict) {
+		t.Errorf("two running rollouts: %v", err)
+	}
+	r.Observe(dev, "1.0.0", t0.Add(time.Minute))
+	r.Observe(dev, "1.1.0", t0.Add(2*time.Minute))
+	if err := r.Advance(fleet); err != nil {
+		t.Fatal(err)
+	}
+	r.Halt()
+	if err := save(&r); err != nil {
+		t.Fatal(err)
+	}
+	var got domain.Rollout
+	err = store.Do(ctx, func(tx domain.Tx) (err error) {
+		got, err = tx.Rollouts().Latest(ctx)
+		return err
+	})
+	if err != nil || got.ID != r.ID || got.Percent != 50 || got.Budget != 2 || got.State != domain.RolloutHalted || !got.StartedAt.Equal(t0) ||
+		len(got.Devices) != 1 || got.Devices[0].Outcome != domain.UpdateDone || !got.Devices[0].Seen.Equal(t0.Add(time.Minute)) {
+		t.Errorf("%+v %v", got, err)
+	}
+	ghost := domain.Rollout{Version: "1.1.0", Percent: 10, State: domain.RolloutRunning, StartedAt: t0,
+		Devices: []domain.RolloutDevice{{Device: "vv-ffffffffffff", Outcome: domain.UpdatePending}}}
+	if err := save(&ghost); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("unknown device: %v", err)
 	}
 }

@@ -39,6 +39,7 @@ func main() {
 	broker := flag.String("mqtt", "mqtts://localhost:8883", "broker URL")
 	n := flag.Int("devices", 4, "number of devices (1-50)")
 	interval := flag.Duration("interval", 30*time.Second, "publish interval")
+	stubborn := flag.Int("stubborn", 0, "how many devices ignore firmware updates")
 	flag.Parse()
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	if *n < 1 || *n > 50 {
@@ -47,13 +48,13 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := run(ctx, log, *api, *broker, *n, *interval); err != nil && !errors.Is(err, context.Canceled) {
+	if err := run(ctx, log, *api, *broker, *n, *interval, *stubborn); err != nil && !errors.Is(err, context.Canceled) {
 		log.Error("devsim stopped", "err", err)
 		os.Exit(1)
 	}
 }
 
-func run(ctx context.Context, log *slog.Logger, api, broker string, n int, interval time.Duration) error {
+func run(ctx context.Context, log *slog.Logger, api, broker string, n int, interval time.Duration, stubborn int) error {
 	token, err := signIn(ctx, api, os.Getenv("VENTVIGIL_OWNER_EMAIL"), os.Getenv("VENTVIGIL_OWNER_PASSWORD"))
 	if err != nil {
 		return err
@@ -97,7 +98,7 @@ func run(ctx context.Context, log *slog.Logger, api, broker string, n int, inter
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			simulate(ctx, log, conns[i], id, newRoom(uint64(i+1)), interval)
+			simulate(ctx, log, conns[i], api, id, newRoom(uint64(i+1)), interval, i < stubborn)
 		}()
 	}
 	wg.Wait()
@@ -151,20 +152,25 @@ func connect(ctx context.Context, api, token string, broker *url.URL, id domain.
 	return cm, cm.AwaitConnection(ctx)
 }
 
-func simulate(ctx context.Context, log *slog.Logger, cm *autopaho.ConnectionManager, id domain.DeviceID, r *room, interval time.Duration) {
+func simulate(ctx context.Context, log *slog.Logger, cm *autopaho.ConnectionManager, api string, id domain.DeviceID, r *room, interval time.Duration, stubborn bool) {
+	version := "1.0.0-sim"
 	// Seeding seq from the clock keeps it increasing across simulator restarts.
 	seq := uint64(time.Now().Unix()) //nolint:gosec // positive for centuries
 	started := time.Now()
 	tick := time.NewTicker(interval)
 	defer tick.Stop()
 	for {
+		if v := offer(ctx, api, id); v != "" && !stubborn {
+			log.Info("updated", "device", id, "version", v)
+			version = v
+		}
 		at := time.Now().UTC()
 		co2, pm25, temp, rh := r.step(interval, at)
 		seq++
 		body, _ := mqtt.Encode(domain.Reading{
 			Device: id, Seq: seq, MeasuredAt: at, CO2: co2, PM25: pm25, TemperatureC: temp, HumidityPct: rh,
 			WarmingUp: time.Since(started) < interval, // the first reading after "power-on"
-			Health: domain.Health{FirmwareVersion: "1.0.0-sim", UptimeS: uint32(time.Since(started).Seconds()),
+			Health: domain.Health{FirmwareVersion: version, UptimeS: uint32(time.Since(started).Seconds()),
 				FreeHeapBytes: 180_000, RSSI: -55, ResetReason: "poweron"},
 		})
 		if _, err := cm.Publish(ctx, &paho.Publish{Topic: "devices/" + string(id) + "/readings", QoS: 1, Payload: body}); err != nil && ctx.Err() == nil {
@@ -220,6 +226,20 @@ func post(ctx context.Context, api, token, path string, v any) error {
 		return fmt.Errorf("POST %s: %s", path, resp.Status)
 	}
 	return nil
+}
+
+// offer asks for a firmware update and returns its version, or "".
+func offer(ctx context.Context, api string, id domain.DeviceID) string {
+	resp, err := request(ctx, "GET", api+"/api/v1/devices/"+string(id)+"/update", "", nil)
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	var out struct{ Version string }
+	if resp.StatusCode == http.StatusOK {
+		_ = json.NewDecoder(resp.Body).Decode(&out)
+	}
+	return out.Version
 }
 
 // create posts v and reads the answer into out.

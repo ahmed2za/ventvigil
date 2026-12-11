@@ -104,6 +104,53 @@ func (fakeEnrolment) Revoke(_ context.Context, id string) error {
 	return nil
 }
 
+type fakeUpdates struct{}
+
+var (
+	aRelease = domain.Release{Version: "1.1.0", SHA256: "abc", Size: 5, UploadedAt: t0}
+	aRollout = domain.Rollout{Version: "1.1.0", Percent: 10, State: domain.RolloutRunning, StartedAt: t0,
+		Devices: []domain.RolloutDevice{{Device: dev, Outcome: domain.UpdatePending}}}
+)
+
+func (fakeUpdates) Upload(_ context.Context, image []byte) (domain.Release, error) {
+	if len(image) < maxBody {
+		return domain.Release{}, domain.ErrInvalidImage
+	}
+	return aRelease, nil
+}
+
+func (fakeUpdates) Releases(context.Context) ([]domain.Release, error) {
+	return []domain.Release{aRelease}, nil
+}
+
+func (fakeUpdates) Image(_ context.Context, sha string) ([]byte, error) {
+	if sha != "abc" {
+		return nil, domain.ErrNotFound
+	}
+	return []byte("image"), nil
+}
+
+func (fakeUpdates) Rollout(context.Context) (domain.Rollout, error) { return aRollout, nil }
+func (fakeUpdates) Advance(context.Context) (domain.Rollout, error) { return aRollout, nil }
+func (fakeUpdates) Halt(context.Context) (domain.Rollout, error)    { return aRollout, nil }
+
+func (fakeUpdates) Start(_ context.Context, version string, _ int) (domain.Rollout, error) {
+	if version != "1.1.0" {
+		return domain.Rollout{}, domain.ErrRolloutNotReady
+	}
+	return aRollout, nil
+}
+
+func (fakeUpdates) Offer(_ context.Context, id string) (domain.Release, error) {
+	switch id {
+	case "bad":
+		return domain.Release{}, domain.ErrInvalidDeviceID
+	case string(dev):
+		return aRelease, nil
+	}
+	return domain.Release{}, domain.ErrNotFound
+}
+
 type pinger struct{ err error }
 
 func (p pinger) Ping(context.Context) error { return p.err }
@@ -119,7 +166,7 @@ func newEnv(t *testing.T, catErr, readyErr error) env {
 	m := metrics.New()
 	s := &fakeSessions{}
 	hub := NewHub(m.LiveClients)
-	h := New(Deps{Sessions: s, Catalog: fakeCatalog{catErr}, Enrolment: fakeEnrolment{}, Hub: hub, Ready: []Pinger{pinger{readyErr}},
+	h := New(Deps{Sessions: s, Catalog: fakeCatalog{catErr}, Enrolment: fakeEnrolment{}, Updates: fakeUpdates{}, Hub: hub, Ready: []Pinger{pinger{readyErr}},
 		Metrics: m, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), TrustProxy: true})
 	return env{h, s, hub}
 }
@@ -283,11 +330,54 @@ func TestEnrolment(t *testing.T) {
 	}
 }
 
+func TestUpdates(t *testing.T) {
+	e := newEnv(t, nil, nil)
+	image := strings.Repeat("x", maxBody+1) // larger than any other body may be
+	const rollout = `{"version":"1.1.0","percent":10,"budget":0,"state":"running","started_at":`
+	for _, c := range []struct {
+		method, path, body string
+		auth               bool
+		status             int
+		want               string
+	}{
+		{"POST", "/api/v1/firmware", image, true, 201, `"sha256":"abc"`},
+		{"POST", "/api/v1/firmware", "x", true, 400, "invalid firmware image"},
+		{"POST", "/api/v1/firmware", strings.Repeat("x", maxImage+1), true, 400, "too large"},
+		{"POST", "/api/v1/firmware", image, false, 401, ""},
+		{"GET", "/api/v1/firmware", "", true, 200, `{"releases":[{"version":"1.1.0"`},
+		{"GET", "/api/v1/firmware", "", false, 401, ""},
+		{"GET", "/api/v1/firmware/abc", "", false, 200, "image"},
+		{"GET", "/api/v1/firmware/def", "", false, 404, ""},
+		{"GET", "/api/v1/devices/" + string(dev) + "/update", "", false, 200, `{"path":"/api/v1/firmware/abc","version":"1.1.0"}`},
+		{"GET", "/api/v1/devices/vv-ffffffffffff/update", "", false, 204, ""},
+		{"GET", "/api/v1/devices/bad/update", "", false, 400, ""},
+		{"GET", "/api/v1/rollout", "", true, 200, rollout},
+		{"GET", "/api/v1/rollout", "", false, 401, ""},
+		{"POST", "/api/v1/rollout", `{"version":"1.1.0","budget":1}`, true, 201, `"devices":[{"device":"` + string(dev) + `","outcome":"pending"}]`},
+		{"POST", "/api/v1/rollout", `{"version":"2.0.0"}`, true, 409, ""},
+		{"POST", "/api/v1/rollout", `nope`, true, 400, ""},
+		{"POST", "/api/v1/rollout", `{}`, false, 401, ""},
+		{"POST", "/api/v1/rollout/advance", "", true, 200, rollout},
+		{"POST", "/api/v1/rollout/advance", "", false, 401, ""},
+		{"POST", "/api/v1/rollout/halt", "", true, 200, rollout},
+		{"POST", "/api/v1/rollout/halt", "", false, 401, ""},
+	} {
+		rec := e.do(c.method, c.path, c.body, c.auth)
+		if rec.Code != c.status || !strings.Contains(rec.Body.String(), c.want) {
+			t.Errorf("%s %s (auth %v): %d %.200s", c.method, c.path, c.auth, rec.Code, rec.Body)
+		}
+	}
+}
+
 func TestErrorMapping(t *testing.T) {
 	cases := map[error]int{
 		domain.ErrInvalidRoom:          400,
 		domain.ErrInvalidCSR:           400,
 		domain.ErrDeviceRevoked:        409,
+		domain.ErrInvalidImage:         400,
+		domain.ErrInvalidRollout:       400,
+		domain.ErrRolloutNotReady:      409,
+		domain.ErrUpdatesOff:           409,
 		domain.ErrInvalidRange:         400,
 		domain.ErrNotFound:             404,
 		domain.ErrUnknownDevice:        404,

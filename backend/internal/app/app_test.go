@@ -37,6 +37,11 @@ func TestBuildWithFirebaseKey(t *testing.T) {
 	if _, err := Build(context.Background(), cfg, log); err == nil || !strings.Contains(err.Error(), "VENTVIGIL_FIREBASE_KEY") {
 		t.Fatalf("bad key: %v", err)
 	}
+	cfg.FirebaseKey, cfg.ReleaseKey = "", "not a key"
+	if _, err := Build(context.Background(), cfg, log); err == nil || !strings.Contains(err.Error(), "VENTVIGIL_RELEASE_KEY") {
+		t.Fatalf("bad release key: %v", err)
+	}
+	cfg.ReleaseKey = ""
 	cfg.FirebaseKey = `{"project_id":"home","client_email":"push@home.test","private_key":"pem","token_uri":"https://example.test/token"}`
 	c, err := Build(context.Background(), cfg, log)
 	if err != nil {

@@ -66,6 +66,22 @@ type CertificateIssuer interface {
 	PublishRevoked(serials []string) error
 }
 
+type ReleaseRepository interface {
+	Add(ctx context.Context, r Release, image []byte) error // ErrConflict if the version exists
+	List(ctx context.Context) ([]Release, error)
+	Image(ctx context.Context, sha256 string) ([]byte, error) // ErrNotFound if absent
+}
+
+type RolloutRepository interface {
+	Latest(ctx context.Context) (Rollout, error) // ErrNotFound if there was none
+	Save(ctx context.Context, r *Rollout) error  // sets the id of a new one
+}
+
+// ImageVerifier checks a firmware image's signature and reads its version.
+type ImageVerifier interface {
+	Verify(image []byte) (version string, err error) // ErrInvalidImage
+}
+
 // Tx is the set of repositories bound to one transaction.
 type Tx interface {
 	Rooms() RoomRepository
@@ -76,6 +92,8 @@ type Tx interface {
 	Sessions() SessionRepository
 	PushTokens() PushTokenRepository
 	Enrolments() EnrolmentRepository
+	Releases() ReleaseRepository
+	Rollouts() RolloutRepository
 }
 
 // UnitOfWork runs fn in one transaction: committed if fn returns nil, rolled back otherwise.

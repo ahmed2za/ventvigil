@@ -41,6 +41,17 @@ type Enrolment interface {
 	Revoke(ctx context.Context, id string) error
 }
 
+type Updates interface {
+	Upload(ctx context.Context, image []byte) (domain.Release, error)
+	Releases(ctx context.Context) ([]domain.Release, error)
+	Image(ctx context.Context, sha256 string) ([]byte, error)
+	Rollout(ctx context.Context) (domain.Rollout, error)
+	Start(ctx context.Context, version string, budget int) (domain.Rollout, error)
+	Advance(ctx context.Context) (domain.Rollout, error)
+	Halt(ctx context.Context) (domain.Rollout, error)
+	Offer(ctx context.Context, id string) (domain.Release, error)
+}
+
 type Pinger interface {
 	Ping(ctx context.Context) error
 }
@@ -49,6 +60,7 @@ type Deps struct {
 	Sessions  Sessions
 	Catalog   Catalog
 	Enrolment Enrolment
+	Updates   Updates
 	Hub       *Hub
 	Ready     []Pinger
 	Metrics   *metrics.Metrics
@@ -62,6 +74,7 @@ const (
 	maxBody      = 16 << 10
 	subprotocol  = "ventvigil.v1"
 	bearerPrefix = "bearer."
+	firmwarePath = "/api/v1/firmware"
 )
 
 type api struct{ Deps }
@@ -82,6 +95,14 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/v1/devices/{id}/enrolment", a.auth(a.startEnrolment))
 	mux.HandleFunc("POST /api/v1/devices/{id}/certificate", a.certificate)
 	mux.HandleFunc("POST /api/v1/devices/{id}/revoke", a.auth(a.revoke))
+	mux.HandleFunc("GET /api/v1/devices/{id}/update", a.offer)
+	mux.HandleFunc("POST "+firmwarePath, a.auth(a.uploadFirmware))
+	mux.HandleFunc("GET "+firmwarePath, a.auth(a.listFirmware))
+	mux.HandleFunc("GET "+firmwarePath+"/{sha256}", a.firmware)
+	mux.HandleFunc("GET /api/v1/rollout", a.auth(a.rollout))
+	mux.HandleFunc("POST /api/v1/rollout", a.auth(a.startRollout))
+	mux.HandleFunc("POST /api/v1/rollout/advance", a.auth(a.advanceRollout))
+	mux.HandleFunc("POST /api/v1/rollout/halt", a.auth(a.haltRollout))
 	mux.HandleFunc("GET /api/v1/events", a.events)
 	return a.observe(mux)
 }
@@ -111,7 +132,11 @@ func (a api) observe(next http.Handler) http.Handler {
 				a.Log.Info("http", "method", r.Method, "route", route, "status", rec.status, "duration_ms", time.Since(start).Milliseconds())
 			}
 		}()
-		r.Body = http.MaxBytesReader(rec, r.Body, maxBody)
+		limit := int64(maxBody)
+		if r.URL.Path == firmwarePath {
+			limit = maxImage
+		}
+		r.Body = http.MaxBytesReader(rec, r.Body, limit)
 		next.ServeHTTP(rec, r)
 	})
 }
@@ -376,13 +401,15 @@ func (a api) fail(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, domain.ErrInvalidDeviceID), errors.Is(err, domain.ErrInvalidRoom),
 		errors.Is(err, domain.ErrInvalidRange), errors.Is(err, domain.ErrInvalidOwner),
-		errors.Is(err, domain.ErrInvalidPushToken), errors.Is(err, domain.ErrInvalidCSR):
+		errors.Is(err, domain.ErrInvalidPushToken), errors.Is(err, domain.ErrInvalidCSR),
+		errors.Is(err, domain.ErrInvalidImage), errors.Is(err, domain.ErrInvalidRollout):
 		status = 400
 	case errors.Is(err, domain.ErrUnauthorized):
 		status = 401
 	case errors.Is(err, domain.ErrNotFound), errors.Is(err, domain.ErrUnknownDevice):
 		status = 404
-	case errors.Is(err, domain.ErrConflict), errors.Is(err, domain.ErrDeviceRevoked):
+	case errors.Is(err, domain.ErrConflict), errors.Is(err, domain.ErrDeviceRevoked),
+		errors.Is(err, domain.ErrRolloutNotReady), errors.Is(err, domain.ErrUpdatesOff):
 		status = 409
 	case errors.Is(err, domain.ErrRateLimited):
 		w.Header().Set("Retry-After", "900")

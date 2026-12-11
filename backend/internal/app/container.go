@@ -12,6 +12,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/ahmed2za/ventvigil/backend/internal/adapter/argon2id"
+	"github.com/ahmed2za/ventvigil/backend/internal/adapter/espimage"
 	"github.com/ahmed2za/ventvigil/backend/internal/adapter/fcm"
 	"github.com/ahmed2za/ventvigil/backend/internal/adapter/httpapi"
 	"github.com/ahmed2za/ventvigil/backend/internal/adapter/metrics"
@@ -62,6 +63,13 @@ func Build(ctx context.Context, cfg Config, log *slog.Logger) (*Container, error
 		push = service.NewPush(store, sender, now, log)
 		notifier = push
 	}
+	var verifier domain.ImageVerifier
+	if cfg.ReleaseKey != "" {
+		if verifier, err = espimage.New(cfg.ReleaseKey); err != nil {
+			pool.Close()
+			return nil, fmt.Errorf("VENTVIGIL_RELEASE_KEY: %w", err)
+		}
+	}
 	events := countingPublisher{hub, m}
 	ingest := service.NewIngest(store, events, notifier, domain.DefaultThresholds(), cfg.PublishInterval, now, log)
 	catalog := service.NewCatalog(store, cfg.PublishInterval, now)
@@ -74,7 +82,7 @@ func Build(ctx context.Context, cfg Config, log *slog.Logger) (*Container, error
 	return &Container{
 		cfg: cfg, log: log, Pool: pool, Ingest: ingest, Catalog: catalog, Auth: auth, Enrolment: enrolment,
 		HTTP: httpapi.New(httpapi.Deps{
-			Sessions: auth, Catalog: catalog, Enrolment: enrolment, Hub: hub, Ready: []httpapi.Pinger{store},
+			Sessions: auth, Catalog: catalog, Enrolment: enrolment, Updates: service.NewUpdates(store, verifier, now), Hub: hub, Ready: []httpapi.Pinger{store},
 			Metrics: m, Log: log, TrustProxy: cfg.TrustProxy,
 		}),
 		subscriber: mqtt.NewSubscriber(ingest, log, m.Readings),

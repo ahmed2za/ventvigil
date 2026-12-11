@@ -34,6 +34,8 @@ func (r repos) PushTokens() domain.PushTokenRepository { return pushTokens(r) }
 func (r repos) Enrolments() domain.EnrolmentRepository { return enrolments(r) }
 func (r repos) Devices() domain.DeviceRepository       { return devices(r) }
 func (r repos) Readings() domain.ReadingRepository     { return readings(r) }
+func (r repos) Releases() domain.ReleaseRepository     { return releases(r) }
+func (r repos) Rollouts() domain.RolloutRepository     { return rollouts(r) }
 func (r repos) Alerts() domain.AlertRepository         { return alerts(r) }
 
 // mapErr turns constraint violations into domain errors.

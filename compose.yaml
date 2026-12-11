@@ -73,6 +73,7 @@ services:
       # Only nginx (web) sets X-Forwarded-For.
       VENTVIGIL_TRUST_PROXY: "true"
       VENTVIGIL_FIREBASE_KEY: ${VENTVIGIL_FIREBASE_KEY:-}
+      VENTVIGIL_RELEASE_KEY: ${VENTVIGIL_RELEASE_KEY:-}
     volumes:
       - pki-backend:/pki/backend:ro
       - pki-crl:/pki/crl

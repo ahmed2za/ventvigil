@@ -84,6 +84,9 @@ func (s *Ingest) Handle(ctx context.Context, r domain.Reading) error {
 		if err := tx.Devices().MarkSeen(ctx, r.Device, now, r.Health); err != nil {
 			return err
 		}
+		if err := observeVersion(ctx, tx, r.Device, r.Health.FirmwareVersion, now); err != nil {
+			return err
+		}
 		offline := trackerKey{r.Device, domain.Offline}
 		if s.trackers[offline].Open {
 			a, err := tx.Alerts().Clear(ctx, r.Device, domain.Offline, now)
