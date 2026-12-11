@@ -118,6 +118,8 @@ jobs:
       - name: Coverage gate (90%)
         working-directory: firmware
         run: pipx run gcovr==8.4 --filter components/core/ --fail-under-line 90 build/test
+      - name: Make a throwaway release key
+        run: openssl ecparam -name prime256v1 -genkey -noout -out firmware/release.pem
       - name: Build for the board
         run: >-
           docker run --rm -v "$GITHUB_WORKSPACE/firmware:/firmware" -w /firmware espressif/idf:v6.1.1
@@ -128,6 +130,7 @@ jobs:
             echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)"
             echo "VENTVIGIL_OWNER_EMAIL=owner@ventvigil.test"
             echo "VENTVIGIL_OWNER_PASSWORD=$(openssl rand -hex 16)"
+            echo "VENTVIGIL_RELEASE_KEY='$(openssl ec -in firmware/release.pem -pubout)'"
           } > .env
       # Enough for a build, an enrolment and the first confirmed reading.
       - name: Run it in QEMU against the stack
@@ -135,6 +138,22 @@ jobs:
           docker compose up -d --build qemu
           for _ in $(seq 120); do
             docker compose logs qemu | grep "ventvigil: reading .* confirmed" && exit 0
+            sleep 5
+          done
+          exit 1
+      - name: Update it over the air
+        run: |
+          docker compose run --rm --no-deps qemu idf.py -B /build/next -D PROJECT_VER=9.0.0 \
+            -D SDKCONFIG=/build/next.cfg -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.qemu" build
+          docker compose cp qemu:/build/next/ventvigil.bin next.bin
+          set -a; . ./.env; set +a
+          api=http://127.0.0.1:8080/api/v1
+          token=$(curl -fsS $api/sessions \
+            -d "{\"email\":\"$VENTVIGIL_OWNER_EMAIL\",\"password\":\"$VENTVIGIL_OWNER_PASSWORD\"}" | jq -r .token)
+          curl -fsS -H "Authorization: Bearer $token" --data-binary @next.bin $api/firmware
+          curl -fsS -H "Authorization: Bearer $token" -d '{"version":"9.0.0"}' $api/rollout
+          for _ in $(seq 60); do
+            curl -fsS -H "Authorization: Bearer $token" $api/rollout | jq -e '.devices[0].outcome == "updated"' && exit 0
             sleep 5
           done
           exit 1
