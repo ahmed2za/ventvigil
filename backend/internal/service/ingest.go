@@ -181,6 +181,9 @@ func (s *Ingest) Revoke(ctx context.Context, id domain.DeviceID) error {
 		if err := tx.Enrolments().Cancel(ctx, id); err != nil {
 			return err
 		}
+		if err := dropFromRollout(ctx, tx, id); err != nil {
+			return err
+		}
 		open, err := tx.Alerts().ListOpen(ctx)
 		if err != nil {
 			return err

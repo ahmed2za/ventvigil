@@ -133,6 +133,28 @@ func TestRolloutFollowsReadings(t *testing.T) {
 	}
 }
 
+func TestRevokeLeavesTheRollout(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	u := NewUpdates(h.store, fakeVerifier{}, func() time.Time { return h.clock })
+	if _, err := u.Upload(ctx, []byte("1.1.0")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := u.Start(ctx, "1.1.0", 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.svc.Revoke(ctx, dev); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := u.Rollout(ctx); err != nil || len(r.Devices) != 0 {
+		t.Errorf("%+v %v", r, err)
+	}
+	h.store.failOn = "LatestRollout"
+	if err := h.svc.Revoke(ctx, dev); !errors.Is(err, errBoom) {
+		t.Errorf("database error: %v", err)
+	}
+}
+
 func TestRolloutPicksAShareOfTheFleet(t *testing.T) {
 	ctx := context.Background()
 	store := newStore()

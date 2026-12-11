@@ -190,3 +190,14 @@ func observeVersion(ctx context.Context, tx domain.Tx, id domain.DeviceID, versi
 	}
 	return tx.Rollouts().Save(ctx, &r)
 }
+
+func dropFromRollout(ctx context.Context, tx domain.Tx, id domain.DeviceID) error {
+	r, err := tx.Rollouts().Latest(ctx)
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil
+	}
+	if err != nil || !r.Drop(id) {
+		return err
+	}
+	return tx.Rollouts().Save(ctx, &r)
+}

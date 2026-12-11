@@ -76,6 +76,13 @@ func (r rollouts) Save(ctx context.Context, o *domain.Rollout) error {
 	if err != nil {
 		return mapErr(err)
 	}
+	kept := make([]string, 0, len(o.Devices))
+	for _, d := range o.Devices {
+		kept = append(kept, string(d.Device))
+	}
+	if _, err := r.tx.Exec(ctx, `DELETE FROM rollout_devices WHERE rollout_id = $1 AND device_id <> ALL($2)`, o.ID, kept); err != nil {
+		return err
+	}
 	for i, d := range o.Devices {
 		var seen *time.Time
 		if !d.Seen.IsZero() {

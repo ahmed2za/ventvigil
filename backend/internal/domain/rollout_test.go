@@ -143,6 +143,25 @@ func TestRolloutWaitsForOfflineDevice(t *testing.T) {
 	}
 }
 
+func TestRolloutDropsRevokedDevice(t *testing.T) {
+	r := newRollout(t, 2, 0)
+	stuck := r.Devices[0].Device
+	r.Observe(stuck, "1.0.0", rolloutStart)
+	if !r.Drop(stuck) || r.Drop(stuck) || r.Offers(stuck) {
+		t.Fatalf("%+v", r)
+	}
+	rest := slices.DeleteFunc(fleetOf(2), func(id DeviceID) bool { return id == stuck })
+	if err := errors.Join(r.Advance(rest), r.Advance(rest)); !errors.Is(err, ErrRolloutNotReady) {
+		t.Fatalf("skipped the device it just picked: %v", err)
+	}
+	if r.Drop(rest[0]); len(r.Devices) != 0 || r.State != RolloutRunning {
+		t.Fatalf("%+v", r)
+	}
+	if err := r.Advance(nil); err != nil || r.State != RolloutCompleted || r.Drop(stuck) {
+		t.Fatalf("%+v %v", r, err)
+	}
+}
+
 func TestRolloutIgnoresOthers(t *testing.T) {
 	r := newRollout(t, 1, 0)
 	if r.Observe("vv-ffffffffffff", "1.1.0", rolloutStart) || r.Offers("vv-ffffffffffff") {

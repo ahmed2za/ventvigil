@@ -380,6 +380,17 @@ func TestUpdates(t *testing.T) {
 		len(got.Devices) != 1 || got.Devices[0].Outcome != domain.UpdateDone || !got.Devices[0].Seen.Equal(t0.Add(time.Minute)) {
 		t.Errorf("%+v %v", got, err)
 	}
+	got.Devices = nil
+	if err := save(&got); err != nil {
+		t.Fatal(err)
+	}
+	err = store.Do(ctx, func(tx domain.Tx) (err error) {
+		got, err = tx.Rollouts().Latest(ctx)
+		return err
+	})
+	if err != nil || len(got.Devices) != 0 {
+		t.Errorf("dropped device came back: %+v %v", got, err)
+	}
 	ghost := domain.Rollout{Version: "1.1.0", Percent: 10, State: domain.RolloutRunning, StartedAt: t0,
 		Devices: []domain.RolloutDevice{{Device: "vv-ffffffffffff", Outcome: domain.UpdatePending}}}
 	if err := save(&ghost); !errors.Is(err, domain.ErrNotFound) {

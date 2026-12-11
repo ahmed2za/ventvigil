@@ -184,6 +184,17 @@ func (r *Rollout) Observe(id DeviceID, version string, now time.Time) bool {
 	return true
 }
 
+// Drop leaves out a device that was revoked, so nothing waits for it. It tells
+// whether that changed anything.
+func (r *Rollout) Drop(id DeviceID) bool {
+	if r.State != RolloutRunning || r.find(id) == nil {
+		return false
+	}
+	r.Devices = slices.DeleteFunc(r.Devices, func(d RolloutDevice) bool { return d.Device == id })
+	r.settle()
+	return true
+}
+
 func (r *Rollout) settle() {
 	pending, failed := 0, 0
 	for _, d := range r.Devices {

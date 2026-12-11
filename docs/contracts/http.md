@@ -66,8 +66,9 @@ and the CA to trust the broker by. The subject is always the device id, whatever
 the request asks for.
 
 Revoking a device is final. The broker drops it within seconds, its open alerts
-clear, and it leaves the overview; its history stays. Repeating the call is safe,
-and a `500` means the broker may not know yet, so send it again.
+clear, and it leaves the overview and any running rollout; its history stays.
+Repeating the call is safe, and a `500` means the broker may not know yet, so
+send it again.
 
 An uploaded image may be up to 1700 KiB. It must be signed with the release key
 (`VENTVIGIL_RELEASE_KEY`); its version, like `1.2.3`, is read from inside it and
