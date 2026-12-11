@@ -23,6 +23,7 @@
 #include "sdkconfig.h"
 #include "sensors.hpp"
 #include "settings.hpp"
+#include "update.hpp"
 
 namespace {
 
@@ -109,6 +110,7 @@ void send_task(void* arg) {
         if (id > 0 && xTaskNotifyWait(0, 0, &confirmed, pdMS_TO_TICKS(10000)) == pdTRUE &&
             confirmed == static_cast<uint32_t>(id)) {
             ESP_LOGI(kTag, "reading %llu confirmed", static_cast<unsigned long long>(next->seq));
+            update_confirm();
             const std::lock_guard lock(outbox_lock);
             outbox.confirm(next->seq);
         } else if (id <= 0) {
@@ -142,6 +144,7 @@ void sync_clock() {
 }  // namespace
 
 extern "C" void app_main() {
+    update_watch();
     ESP_ERROR_CHECK(nvs_flash_init());
     std::array<uint8_t, 6> mac{};
     ESP_ERROR_CHECK(esp_read_mac(mac.data(), ESP_MAC_WIFI_STA));
@@ -155,6 +158,7 @@ extern "C" void app_main() {
     static Identity identity;
     identity = identity_get(id);
     start_mqtt(identity);
+    update_start(id);
 
     uint64_t seq = 0;
     for (TickType_t wake = xTaskGetTickCount();;

@@ -9,6 +9,9 @@
 void sensors_start() {}
 
 std::optional<vv::Measurement> sensors_read() {
+#if CONFIG_VENTVIGIL_QEMU_NO_READINGS
+    return std::nullopt;
+#endif
     const auto around = [](float middle, float spread) {
         return middle + spread * (static_cast<float>(esp_random()) / static_cast<float>(UINT32_MAX) * 2 - 1);
     };

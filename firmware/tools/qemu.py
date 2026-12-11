@@ -59,12 +59,15 @@ def main():
         cwd=BUILD, check=True,
     )
     sys.stdout.flush()
-    os.execvp("qemu-system-xtensa", [
-        "qemu-system-xtensa", "-nographic", "-M", "esp32", "-m", "4M",
-        "-drive", f"file={flash},if=mtd,format=raw",
-        "-global", "driver=timer.esp32.timg,property=wdt_disable,value=true",
-        "-nic", "user,model=open_eth",
-    ])
+    # QEMU does not clear the chip's timer when the firmware restarts, and the
+    # next boot crashes. So a restart ends QEMU, and this starts it again.
+    while True:
+        subprocess.run([
+            "qemu-system-xtensa", "-nographic", "-no-reboot", "-M", "esp32", "-m", "4M",
+            "-drive", f"file={flash},if=mtd,format=raw",
+            "-global", "driver=timer.esp32.timg,property=wdt_disable,value=true",
+            "-nic", "user,model=open_eth",
+        ], check=True, stdin=subprocess.DEVNULL)
 
 
 main()

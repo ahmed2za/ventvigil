@@ -6,6 +6,7 @@
 #include "core/outbox.hpp"
 #include "core/reading.hpp"
 #include "core/sensors.hpp"
+#include "core/version.hpp"
 
 namespace vv {
 namespace {
@@ -135,6 +136,17 @@ TEST(Pms5003, RejectsBadFrames) {
         auto f = pms_frame(9);
         f[i] ^= 1;
         EXPECT_FALSE(parse_pms5003(f.data(), f.size())) << "byte " << i;
+    }
+}
+
+TEST(Version, Newer) {
+    EXPECT_TRUE(newer("1.2.4", "1.2.3"));
+    EXPECT_TRUE(newer("1.10.0", "1.9.9"));
+    EXPECT_FALSE(newer("1.2.3", "1.2.3"));
+    EXPECT_FALSE(newer("1.2.3", "1.3.0"));
+    for (const char* bad : {"", "2", "2.0", "2.0.0.0", "v2.0.0", "2.0.0-dirty", "2.-1.0", " 2.0.0", "2..0"}) {
+        EXPECT_FALSE(newer(bad, "1.0.0")) << bad;
+        EXPECT_FALSE(newer("1.0.0", bad)) << bad;
     }
 }
 

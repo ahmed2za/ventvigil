@@ -7,10 +7,29 @@ menu "VentVigil"
             QEMU has no Wi-Fi and no sensors. Use its Ethernet port and make
             the readings up.
 
+    config VENTVIGIL_QEMU_NO_READINGS
+        bool "Let the simulated sensors fail"
+        depends on VENTVIGIL_QEMU
+        help
+            Makes a program that fails its trial, to see an update undone.
+
     config VENTVIGIL_INTERVAL_S
         int "Seconds between readings"
         range 5 600
         default 30
+
+    config VENTVIGIL_UPDATE_CHECK_S
+        int "Seconds between looking for updates"
+        range 5 86400
+        default 60
+
+    config VENTVIGIL_TRIAL_S
+        int "Seconds a new program has to get a reading to the broker"
+        range 30 480
+        default 300
+        help
+            The backend calls an update failed after ten minutes, so keep this
+            well below that.
 
     config VENTVIGIL_I2C_SDA
         int "SCD41 SDA pin"
